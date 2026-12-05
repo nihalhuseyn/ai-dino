@@ -1,13 +1,12 @@
 // =====================================================================
-// creator.js — personaj yaratma
+// creator.js — süni intellektlə yaratma (menyuda)
 //
-// İş axını:
-//   istifadəçi 3 xananı doldurur → serverə göndəririk → server AI-dan
-//   cavab alır → cavabı saveCharacter() ilə yaddaşa yazırıq
+//   Character → "Create with Gemini":     görünüş + vuruş tərzi (1 Gemini sorğusu)
+//   Sound     → "Create with ElevenLabs": hazırkı personajın döyüş sözü (səs)
+//
+// İş axını: forma → bizim server → Gemini / ElevenLabs → nəticə yaddaşa yazılır
 // =====================================================================
 
-const statusEl = document.getElementById("status");
-const createBtn = document.getElementById("createBtn");
 const netEl = document.getElementById("net");
 
 // Serverə JSON göndərib JSON cavab alan köməkçi funksiya
@@ -22,74 +21,66 @@ async function postJSON(url, body) {
   return data;
 }
 
-createBtn.onclick = async () => {
+function needsInternet(statusEl) {
+  if (navigator.onLine) return false;
+  statusEl.textContent = "This needs internet. Offline? Use \"Add from device\" / \"Choose from device\" instead.";
+  return true;
+}
+
+// ---------- Character → Create with Gemini ----------
+const createCharBtn = document.getElementById("createCharBtn");
+const charStatus = document.getElementById("charStatus");
+
+createCharBtn.onclick = async () => {
   const lookText = document.getElementById("lookText").value.trim();
   const attackText = document.getElementById("attackText").value.trim();
-  const soundText = document.getElementById("soundText").value.trim();
-  const voiceId = document.getElementById("voiceSelect").value;
+  if (!lookText || !attackText) { charStatus.textContent = "Fill in both fields."; return; }
+  if (needsInternet(charStatus)) return;
 
-  // Yoxlama: 3 xananın hamısı dolu olmalı və səs seçilməlidir
-  if (!lookText || !attackText || !soundText) {
-    statusEl.textContent = "Fill in all 3 fields.";
-    return;
-  }
-  if (!voiceId) {
-    statusEl.textContent = "Choose a voice for your character.";
-    return;
-  }
-
-  // İnternet yoxdursa, AI-a müraciət edə bilmərik
-  if (!navigator.onLine) {
-    statusEl.textContent = "You need internet to create a character. You can still play with your saved one.";
-    return;
-  }
-
-  createBtn.disabled = true;
-  statusEl.textContent = "AI is creating your character... (10-20 seconds)";
-
+  createCharBtn.disabled = true;
+  charStatus.textContent = "Gemini is designing your character... (5–15 seconds)";
   try {
-    // 3 sorğunu EYNİ ANDA göndəririk (növbə ilə gözləməkdən daha sürətlidir).
-    // allSettled: biri alınmasa belə, alınanları saxlayırıq (kredit boşa getməsin)
-    // Gemini (görünüş + vuruş, 1 sorğu) və ElevenLabs (səs) eyni anda
-    const [gemini, voice] = await Promise.allSettled([
-      postJSON("/api/character", { look: lookText, attack: attackText }),
-      postJSON("/api/voice", { text: soundText, voiceId }),
-    ]);
-
-    // Alınmayan hissə üçün köhnə personajın uyğun hissəsini saxlayırıq
-    const geminiOk = gemini.status === "fulfilled";
-    const voiceOk = voice.status === "fulfilled";
-    saveCharacter({
-      look: geminiOk ? gemini.value.look : character.look,
-      attack: geminiOk ? gemini.value.attack : character.attack,
-      voice: voiceOk ? voice.value.audio : character.voice,
-      battleCry: voiceOk ? soundText : character.battleCry,
-    }); // game.js-dəki funksiya
-    if (voiceOk) playVoice(); // yeni səsi dərhal dinlət
-
-    if (geminiOk && voiceOk) {
-      statusEl.textContent = `Ready: ${character.look.name} — ${character.attack.name} (made with ${gemini.value.provider}). Press Space to play!`;
-    } else {
-      const failed = [!geminiOk && "look and attack (Gemini)", !voiceOk && "voice (ElevenLabs)"].filter(Boolean);
-      const reason = (!geminiOk ? gemini : voice).reason.message;
-      console.error(reason);
-      statusEl.textContent = `Saved what worked. Could not create: ${failed.join(", ")}. Error: ${reason.slice(0, 120)}`;
-    }
+    const result = await postJSON("/api/character", { look: lookText, attack: attackText });
+    saveCharacter({ look: result.look, attack: result.attack, voice: null, battleCry: "" }); // game.js
+    charStatus.textContent = `Ready: ${character.look.name} — ${character.attack.name} (made with ${result.provider}). Add a voice in Sound!`;
   } catch (err) {
     console.error(err);
-    statusEl.textContent = "Something went wrong: " + err.message;
+    charStatus.textContent = "Something went wrong: " + err.message.slice(0, 160);
   } finally {
-    createBtn.disabled = false;
+    createCharBtn.disabled = false;
   }
 };
 
-document.getElementById("resetBtn").onclick = () => {
-  resetCharacter();
-  statusEl.textContent = "Back to the default character.";
+// ---------- Sound → Create with ElevenLabs ----------
+const createVoiceBtn = document.getElementById("createVoiceBtn");
+const voiceStatus = document.getElementById("voiceStatus");
+
+createVoiceBtn.onclick = async () => {
+  const text = document.getElementById("soundText").value.trim();
+  const voiceId = document.getElementById("voiceSelect").value;
+  if (!text) { voiceStatus.textContent = "Write a battle cry first."; return; }
+  if (!voiceId) { voiceStatus.textContent = "Choose a voice."; return; }
+  if (needsInternet(voiceStatus)) return;
+
+  createVoiceBtn.disabled = true;
+  voiceStatus.textContent = "ElevenLabs is recording the voice...";
+  try {
+    const result = await postJSON("/api/voice", { text, voiceId });
+    setCharacterVoice(result.audio, text); // game.js
+    playVoice();
+    voiceStatus.textContent = `${character.look.name} now says "${text}"!`;
+  } catch (err) {
+    console.error(err);
+    voiceStatus.textContent = "Something went wrong: " + err.message.slice(0, 160);
+  } finally {
+    createVoiceBtn.disabled = false;
+  }
 };
 
-// Səhifə açılanda ElevenLabs səslərinin siyahısını menyuya doldururuq
+// Səslərin siyahısı (Sound panelı açılanda bir dəfə yüklənir)
+let voicesLoaded = false;
 async function loadVoices() {
+  if (voicesLoaded) return;
   const select = document.getElementById("voiceSelect");
   if (!navigator.onLine) {
     select.innerHTML = '<option value="">Voices need an internet connection</option>';
@@ -107,23 +98,23 @@ async function loadVoices() {
       option.textContent = v.name; // textContent: adı təhlükəsiz göstərir
       select.appendChild(option);
     }
+    voicesLoaded = true;
   } catch (err) {
     console.error(err);
     select.innerHTML = '<option value="">Could not load voices (check the ElevenLabs key)</option>';
   }
 }
-loadVoices();
 
-// Onlayn / oflayn göstəricisi
+// Onlayn / oflayn göstəricisi (menyuda)
 function updateNet() {
   if (navigator.onLine) {
     netEl.textContent = "Online";
     netEl.className = "net online";
   } else {
-    netEl.textContent = "Offline — playing with your saved character";
+    netEl.textContent = "Offline — device options still work";
     netEl.className = "net offline";
   }
 }
-window.addEventListener("online", updateNet);
+window.addEventListener("online", () => { updateNet(); voicesLoaded = false; });
 window.addEventListener("offline", updateNet);
 updateNet();

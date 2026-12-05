@@ -1,21 +1,29 @@
 // =====================================================================
 // game.js — oyunun özü
 //
-// Bölmələr:
-//   1. Personaj (yaddaşdan oxumaq / yazmaq / yoxlamaq) + kolleksiya
-//   2. Oyun qaydaları, düşmən növləri, maneələr, bonuslar (rəqəmləri dəyişib sına!)
-//   3. Oyun vəziyyəti və idarəetmə (klaviatura, siçan, toxunma)
-//   4. update() — hərəkət, toqquşma, BOSS, bonuslar, effektlər
-//   5. Fon (göy, buludlar, təpələr, yer, ulduzlar)
-//   6. Çəkmək: personaj, vuruş, düşmən, maneə, boss, bonus
-//   7. Ekranlar: başlanğıc, fasilə, oyun bitdi, məlumat paneli
-//   8. Səs (bip, ElevenLabs döyüş sözü, öz səs faylların)
+// Oyun iki rejimdən ibarətdir:
+//   "classic" → 1-ci səviyyə: sadə dino oyunu (yalnız tullanmaq, kaktus və quşlar)
+//               100 xalda "YOUR DINO" keçidi olur və menyu açılır
+//   "full"    → 2-ci səviyyədən: sənin personajın, vurmaq, düşmənlər, boss, bonuslar
 //
-// Vəziyyət (state) 4 cürdür:
-//   "title"   → başlanğıc ekranı
-//   "playing" → oyun gedir
-//   "paused"  → fasilə (P düyməsi)
-//   "over"    → oyun bitdi
+// Vəziyyət (state):
+//   "title"      → başlanğıc ekranı
+//   "playing"    → oyun gedir
+//   "transition" → "YOUR DINO" keçidi (3 saniyə maneəsiz qaçış)
+//   "menu"       → menyu açıqdır (keçiddən sonra və ya fasilədə)
+//   "over"       → oyun bitdi
+//
+// Bölmələr:
+//   1. Personaj + kolleksiya + öz şəklinlə personaj
+//   2. Oyun qaydaları (rəqəmləri dəyişib sına!)
+//   3. Ekran ölçüsü (tam ekran), vəziyyət, idarəetmə
+//   4. Menyu (Character, Sound, fasilə)
+//   5. Klassik rejim (1-ci səviyyə) və "YOUR DINO" keçidi
+//   6. Tam rejim: düşmənlər, maneələr, boss, bonuslar
+//   7. Fon
+//   8. Çəkmək
+//   9. Ekran yazıları
+//  10. Səs
 // =====================================================================
 
 
@@ -40,11 +48,9 @@ const DEFAULT_CHARACTER = {
     size: 7,
     speed: 9,
   },
-  voice: null,     // ElevenLabs-in oxuduğu döyüş sözü (mp3). null = sadə "bip" səsi
+  voice: null,     // ElevenLabs-in oxuduğu döyüş sözü (mp3). null = yoxdur
   battleCry: "",   // döyüş sözünün mətni
 };
-
-let character = loadCharacter();
 
 // localStorage = brauzerin kiçik yaddaşı. İnternet olmasa da işləyir.
 // try/catch: yaddaş bloklanıbsa, oyun yenə də sınmasın.
@@ -52,11 +58,13 @@ function storageGet(key) {
   try { return localStorage.getItem(key); } catch (e) { return null; }
 }
 function storageSet(key, value) {
-  try { localStorage.setItem(key, value); } catch (e) { console.warn("Yaddaşa yazmaq alınmadı:", e); }
+  try { localStorage.setItem(key, value); return true; } catch (e) { console.warn("Yaddaşa yazmaq alınmadı:", e); return false; }
 }
 function storageRemove(key) {
   try { localStorage.removeItem(key); } catch (e) {}
 }
+
+let character = loadCharacter();
 
 function loadCharacter() {
   try {
@@ -66,11 +74,25 @@ function loadCharacter() {
   return DEFAULT_CHARACTER;
 }
 
-// creator.js AI cavabını bu funksiya ilə saxlayır
+// Yeni personajı saxlayır və kolleksiyaya əlavə edir (creator.js və şəkil forması istifadə edir)
 function saveCharacter(newCharacter) {
   character = clean(newCharacter);
   storageSet("myCharacter", JSON.stringify(character));
-  addToCollection(character); // yeni personaj kolleksiyaya da düşür
+  addToCollection(character);
+}
+
+// Hazırkı personaja ElevenLabs səsi verir (Sound → Create with ElevenLabs)
+function setCharacterVoice(audio, text) {
+  const updated = clean({ ...character, voice: audio, battleCry: text });
+  const id = getCurrentId();
+  if (id === "default") {
+    saveCharacter(updated); // standart personaj dəyişmir: səsli surəti kolleksiyaya düşür
+    return;
+  }
+  character = updated;
+  storageSet("myCharacter", JSON.stringify(character));
+  setCollection(getCollection().map((e) => (e.id === id ? { id, char: character } : e)));
+  renderCollection();
 }
 
 function resetCharacter() {
@@ -165,7 +187,7 @@ function deleteCharacter(id) {
   else renderCollection();
 }
 
-// Kolleksiya kartlarını səhifədə göstərir (index.html-dəki <div id="collection">)
+// Kolleksiya kartlarını menyuda göstərir
 function renderCollection() {
   const box = document.getElementById("collection");
   if (!box) return;
@@ -189,19 +211,18 @@ function renderCollection() {
       const mini = document.createElement("canvas");
       mini.width = 64;
       mini.height = 64;
-      const mctx = mini.getContext("2d");
-      drawCharacter(mctx, ch.look, 32, 60, { scale: 0.75 });
+      drawCharacter(mini.getContext("2d"), ch.look, 32, 60, { scale: 0.75 });
       card.appendChild(mini);
     }
 
     // Ad: textContent ilə (AI-dan gəlir, ona görə innerHTML istifadə etmirik)
     const name = document.createElement("div");
     name.className = "card-name";
-    name.textContent = entry.id === "default" ? "Default" : ch.look.name;
+    name.textContent = (entry.id === "default" ? "Default" : ch.look.name) + (ch.voice ? " 🔊" : "");
     card.appendChild(name);
 
     const play = document.createElement("button");
-    play.textContent = entry.id === current ? "Selected" : "Play";
+    play.textContent = entry.id === current ? "Selected" : "Use";
     play.onclick = () => selectCharacter(entry.id);
     card.appendChild(play);
 
@@ -216,36 +237,28 @@ function renderCollection() {
     box.appendChild(card);
   }
 
-  // "+" kartı: kompüterdən şəkil ilə personaj əlavə etmək (internet lazım deyil)
+  // "+" kartı: cihazdan şəkil ilə personaj əlavə etmək (internet lazım deyil)
   const add = document.createElement("button");
   add.className = "card add-card";
-  add.innerHTML = '<span class="plus">+</span><span class="card-name">Add from picture</span>';
-  add.onclick = openManualForm;
+  add.innerHTML = '<span class="plus">+</span><span class="card-name">Add from device</span>';
+  add.onclick = () => showTab("character", "device");
   box.appendChild(add);
+
+  const nameEl = document.getElementById("currentCharName");
+  if (nameEl) nameEl.textContent = character.look.name;
 }
 
 // ---------- Öz şəklinlə personaj: tamamilə oflayn ----------
-// Şəkil kompüterdən brauzerə oxunur, kiçildilir (maks. 96 piksel) və PNG kimi yaddaşda saxlanır.
+// Şəkil cihazdan brauzerə oxunur, kiçildilir (maks. 96 piksel) və PNG kimi yaddaşda saxlanır.
 // Heç bir serverə və ya API-yə göndərilmir.
 
 let manualImage = null; // hazırlanmış şəkil: { src, width, height }
 
-function openManualForm() {
-  const form = document.getElementById("manualForm");
-  if (!form) return;
-  form.hidden = false;
-  form.scrollIntoView({ behavior: "smooth", block: "center" });
-}
-
-function closeManualForm() {
-  const form = document.getElementById("manualForm");
-  if (!form) return;
-  form.hidden = true;
+function resetManualForm() {
   manualImage = null;
   document.getElementById("manualImage").value = "";
   document.getElementById("manualName").value = "";
   document.getElementById("manualPreview").hidden = true;
-  document.getElementById("manualStatus").textContent = "";
 }
 
 // Şəkli oxuyub kiçildir. Nəticə: kiçik PNG (data URL) + oyundakı ölçüsü
@@ -297,8 +310,6 @@ function setupManualForm() {
     }
   };
 
-  document.getElementById("manualCancel").onclick = closeManualForm;
-
   document.getElementById("manualSave").onclick = () => {
     const name = document.getElementById("manualName").value.trim();
     if (!manualImage) { status.textContent = "Choose a picture first."; return; }
@@ -314,8 +325,8 @@ function setupManualForm() {
       voice: null,
       battleCry: "",
     });
-    closeManualForm();
-    showMessage(`${name} is ready!`);
+    resetManualForm();
+    status.textContent = `${name} is ready!`;
   };
 }
 
@@ -324,6 +335,15 @@ function setupManualForm() {
 // Bu rəqəmləri dəyiş, səhifəni yenilə və nə dəyişdiyinə bax.
 
 const RULES = {
+  // --- Klassik rejim (1-ci səviyyə) ---
+  classicGoal: 100,       // bu xala çatanda "YOUR DINO" keçidi olur
+  classicSpeed: 6,        // başlanğıc sürət
+  classicAccel: 0.002,    // hər kadrda sürət nə qədər artır
+  classicMaxSpeed: 9,
+  birdsFrom: 40,          // bu xaldan sonra quşlar çıxır
+  transitionFrames: 240,  // keçid neçə kadr çəkir (~4 saniyə: 3 s qaçış + loqo)
+
+  // --- Tam rejim (2-ci səviyyədən) ---
   levelEvery: 10,      // neçə mərhələdən bir səviyyə artır (hər səviyyənin sonunda BOSS çıxır)
   baseDamage: 1,       // başlanğıc zərbə gücü
   damagePerLevel: 1,   // hər səviyyədə zərbə nə qədər artır
@@ -375,6 +395,9 @@ const POWERUPS = {
   life:   { color: "#E24B4A", label: "EXTRA LIFE" },    // yalnız bossdan düşür
 };
 
+// Klassik dino-nun ölçüsü (toqquşma üçün)
+const CLASSIC_DINO = { width: 30, height: 40 };
+
 // Səviyyə, zərbə və məsafə "mərhələ" sayından hesablanır
 function level() { return 1 + Math.floor(stage / RULES.levelEvery); }
 function damage() { return RULES.baseDamage + (level() - 1) * RULES.damagePerLevel; }
@@ -384,41 +407,88 @@ function enemySpeed() {
   return RULES.baseSpeed + (level() - 1) * RULES.speedPerLevel + hard;
 }
 function timeScale() { return slowTimer > 0 ? 0.5 : 1; } // "slow motion" bonusu
-function isBossStage() { return stage % RULES.levelEvery === RULES.levelEvery - 1; } // 9, 19, 29...
+function isBossStage() { return stage % RULES.levelEvery === RULES.levelEvery - 1; } // 19, 29, 39...
+function playerDims() { return mode === "classic" ? CLASSIC_DINO : character.look; }
 
 
-// ===================== 3. VƏZİYYƏT VƏ İDARƏETMƏ =====================
+// ===================== 3. EKRAN, VƏZİYYƏT, İDARƏETMƏ =====================
 
 const canvas = document.getElementById("game");
 const ctx = canvas.getContext("2d");
-const W = canvas.width;
-const H = canvas.height;
-const GROUND = H - 40; // yerin hündürlüyü
 
+// Tam ekran: oyunun hündürlüyü həmişə 340 "oyun pikseli"dir, eni ekranın formasına görə dəyişir.
+// Canvas ekrana sığacaq qədər böyüdülür; kəskin görünsün deyə real piksel sıxlığı da nəzərə alınır.
+let W = 800, H = 340, GROUND = H - 44, pixelK = 1;
+
+function resize() {
+  const aspect = window.innerWidth / window.innerHeight;
+  W = Math.round(Math.min(1600, Math.max(480, H * aspect)));
+  GROUND = H - 44;
+  const scale = Math.min(window.innerWidth / W, window.innerHeight / H);
+  const dpr = window.devicePixelRatio || 1;
+  canvas.style.width = Math.round(W * scale) + "px";
+  canvas.style.height = Math.round(H * scale) + "px";
+  canvas.width = Math.round(W * scale * dpr);
+  canvas.height = Math.round(H * scale * dpr);
+  pixelK = canvas.width / W;
+  makeSky();
+}
+window.addEventListener("resize", resize);
+
+let mode = "classic";
 let state = "title";
-let frame = 0;          // ümumi kadr sayğacı (animasiyalar üçün)
+let menuContext = "unlock"; // "unlock" (keçiddən sonra) və ya "pause"
+let frame = 0;              // ümumi kadr sayğacı (animasiyalar üçün)
 let player, enemies, shots, particles, floaters, obstacles, powerups, bossShots, boss;
+let classicObs = [], score = 0, classicSpeed = 0, nextObsIn = 0, transitionTimer = 0;
 let stage = 0, kills = 0, combo = 0, bestCombo = 0, lastKillFrame = -999, comboTimer = 0;
 let spawnTimer = 0, obstacleTimer = 0, cooldown = 0, message = "", messageTimer = 0;
-let shake = 0, levelFlash = 0, bigText = "", bigTextTimer = 0;
+let shake = 0, levelFlash = 0, bigText = "", bigTextTimer = 0, introTimer = 0;
 let deathFrame = 0, newRecord = false, muted = false;
 let lives = 1, invincible = 0, shieldOn = false, doubleTimer = 0, slowTimer = 0;
 let shownGuardHint = false;
-let best = Number(storageGet("aiDinoBest")) || 0;
+let best = Number(storageGet("aiDinoBest")) || 0;      // tam rejimdə ən uzaq mərhələ
+let hiScore = Number(storageGet("aiDinoHi")) || 0;     // klassik rejimdə ən yüksək xal
 
 const isTouch = window.matchMedia("(pointer: coarse)").matches || "ontouchstart" in window;
 
-function startGame() {
-  // player: x, y (ayaqların yeri), vy (şaquli sürət) + animasiya sayğacları
-  player = { x: 90, y: GROUND, vy: 0, landTimer: 0, attackTimer: 0, blinkTimer: 120, deathAnim: 0 };
+function newPlayer() {
+  return { x: 90, y: GROUND, vy: 0, landTimer: 0, attackTimer: 0, blinkTimer: 120, deathAnim: 0 };
+}
+
+function resetCommon() {
+  player = newPlayer();
   enemies = []; shots = []; particles = []; floaters = [];
   obstacles = []; powerups = []; bossShots = []; boss = null;
-  stage = 0; kills = 0; combo = 0; bestCombo = 0; comboTimer = 0; lastKillFrame = -999;
-  spawnTimer = 60; obstacleTimer = 200; cooldown = 0;
-  shake = 0; levelFlash = 0; bigTextTimer = 0; newRecord = false;
+  shake = 0; levelFlash = 0; bigTextTimer = 0; messageTimer = 0; newRecord = false;
   lives = 1; invincible = 0; shieldOn = false; doubleTimer = 0; slowTimer = 0; shownGuardHint = false;
+}
+
+// Klassik rejimdən başla (hər yeni oyun buradan başlayır)
+function startGame() {
+  resetCommon();
+  mode = "classic";
+  classicObs = [];
+  score = 0;
+  stage = 0;
+  classicSpeed = RULES.classicSpeed;
+  nextObsIn = 300;
   state = "playing";
-  showMessage("Go!");
+}
+
+// Menyudan "Continue" → tam rejim 2-ci səviyyədən başlayır
+function startFull() {
+  const keepY = player ? player.y : GROUND;
+  resetCommon();
+  player.y = keepY;
+  mode = "full";
+  stage = RULES.levelEvery; // 1-ci səviyyə klassik idi → 2-ci səviyyə
+  kills = 0; combo = 0; bestCombo = 0; comboTimer = 0; lastKillFrame = -999;
+  spawnTimer = 90; obstacleTimer = 240; cooldown = 0;
+  introTimer = 300; // idarəetməni 5 saniyə göstər
+  state = "playing";
+  showBigText("LEVEL 2!", 60);
+  playVoice();
 }
 
 function showMessage(text) {
@@ -435,11 +505,10 @@ function showBigText(text, frames = 60) {
 function primaryAction() {
   if (state === "title") startGame();
   else if (state === "over") { if (frame - deathFrame > 42) startGame(); } // 0.7 s gözləmə
-  else if (state === "playing") jump();
+  else if (state === "playing" || state === "transition") jump();
 }
 
 function jump() {
-  if (state !== "playing") return;
   if (player.y >= GROUND) {          // yalnız yerdə olanda tullana bilər
     player.vy = -RULES.jumpPower;
     playJumpSound();
@@ -447,7 +516,7 @@ function jump() {
 }
 
 function shoot() {
-  if (state !== "playing" || cooldown > 0) return;
+  if (mode !== "full" || state !== "playing" || cooldown > 0) return;
   cooldown = RULES.shootCooldown;
   player.attackTimer = 6;
   const startX = player.x + character.look.width / 2;
@@ -460,18 +529,267 @@ function shoot() {
   playAttackSound();
 }
 
-function togglePause() {
-  if (state === "playing") state = "paused";
-  else if (state === "paused") state = "playing";
-}
-
 function toggleMute() {
   muted = !muted;
   if (muted && currentVoice) currentVoice.pause();
   showMessage(muted ? "Sound off" : "Sound on");
 }
 
-// Düşmən öldürüləndə və ya yanından keçiləndə çağırılır
+// Klaviatura (menyuda yazı yazarkən oyun düymələri işləməsin)
+document.addEventListener("keydown", (e) => {
+  if (e.target.tagName === "INPUT" || e.target.tagName === "SELECT") return;
+  if (state === "menu") {
+    if (e.code === "KeyP" || e.code === "Escape") {
+      if (currentPanel !== "menu") showPanel("menu");
+      else if (menuContext === "pause") closeMenu();
+    }
+    return;
+  }
+  if (e.code === "Space" || e.code === "ArrowUp") { e.preventDefault(); primaryAction(); }
+  if (e.code === "KeyX") shoot();
+  if ((e.code === "KeyP" || e.code === "Escape") && state === "playing") openMenu("pause");
+  if (e.code === "KeyM") toggleMute();
+});
+canvas.addEventListener("click", primaryAction);
+
+// Toxunma: klassik rejimdə hər yer = tullan; tam rejimdə sol = tullan, sağ = vur
+canvas.addEventListener("touchstart", (e) => {
+  e.preventDefault(); // səhifə sürüşməsin və klik ikiqat işləməsin
+  const rect = canvas.getBoundingClientRect();
+  for (const t of e.changedTouches) {
+    const x = ((t.clientX - rect.left) / rect.width) * W;
+    if (state !== "playing" || mode === "classic") { primaryAction(); return; }
+    // Sağ yuxarı küncə toxunmaq = fasilə menyusu
+    const y = ((t.clientY - rect.top) / rect.height) * H;
+    if (x > W - 60 && y < 50) { openMenu("pause"); return; }
+    if (x < W / 2) jump(); else shoot();
+  }
+}, { passive: false });
+
+// Başqa vərəqəyə keçəndə avtomatik fasilə
+document.addEventListener("visibilitychange", () => {
+  if (document.hidden && state === "playing") openMenu("pause");
+});
+
+
+// ===================== 4. MENYU =====================
+
+const overlay = document.getElementById("overlay");
+let currentPanel = "menu";
+let stateBeforeMenu = "playing";
+
+function controlsHTML() {
+  if (isTouch) {
+    return "<b>Tap left half</b> jump<br><b>Tap right half</b> attack<br><b>Tap top-right</b> pause menu";
+  }
+  return "<b>Space / ↑</b> jump<br><b>X</b> attack<br><b>P / Esc</b> pause menu<br><b>M</b> mute";
+}
+
+function openMenu(context) {
+  menuContext = context;
+  stateBeforeMenu = state;
+  state = "menu";
+  const isPause = context === "pause";
+  document.getElementById("menuTitle").textContent = isPause ? "Paused" : "Customize your dino";
+  document.getElementById("menuSub").textContent = isPause
+    ? "Change your character or sounds, then resume."
+    : "Make it yours. You can change it later from the pause menu.";
+  const info = document.getElementById("controlsInfo");
+  info.innerHTML = controlsHTML();
+  document.getElementById("btnContinue").textContent = isPause ? "Resume" : "Continue";
+  renderCollection();
+  showPanel("menu");
+  overlay.hidden = false;
+}
+
+function closeMenu() {
+  overlay.hidden = true;
+  if (menuContext === "unlock") startFull();
+  else state = stateBeforeMenu === "transition" ? "transition" : "playing";
+  canvas.focus && canvas.focus();
+}
+
+function showPanel(name) {
+  currentPanel = name;
+  document.getElementById("menuPanel").hidden = name !== "menu";
+  document.getElementById("characterPanel").hidden = name !== "character";
+  document.getElementById("soundPanel").hidden = name !== "sound";
+  if (name === "sound" && typeof loadVoices === "function") loadVoices(); // creator.js
+}
+
+function showTab(panel, tab) {
+  showPanel(panel);
+  if (panel === "character") {
+    document.getElementById("tabGemini").classList.toggle("active", tab === "gemini");
+    document.getElementById("tabDevice").classList.toggle("active", tab === "device");
+    document.getElementById("geminiForm").hidden = tab !== "gemini";
+    document.getElementById("manualForm").hidden = tab !== "device";
+  } else {
+    document.getElementById("tabEleven").classList.toggle("active", tab === "eleven");
+    document.getElementById("tabSoundDevice").classList.toggle("active", tab === "device");
+    document.getElementById("elevenForm").hidden = tab !== "eleven";
+    document.getElementById("soundDevice").hidden = tab !== "device";
+  }
+}
+
+function setupMenu() {
+  document.getElementById("btnCharacter").onclick = () => showPanel("character");
+  document.getElementById("btnSound").onclick = () => showPanel("sound");
+  document.getElementById("btnContinue").onclick = closeMenu;
+  document.querySelectorAll(".panel .back").forEach((b) => (b.onclick = () => showPanel("menu")));
+  document.getElementById("tabGemini").onclick = () => showTab("character", "gemini");
+  document.getElementById("tabDevice").onclick = () => showTab("character", "device");
+  document.getElementById("tabEleven").onclick = () => showTab("sound", "eleven");
+  document.getElementById("tabSoundDevice").onclick = () => showTab("sound", "device");
+}
+
+
+// ===================== 5. KLASSİK REJİM (1-ci səviyyə) VƏ "YOUR DINO" KEÇİDİ =====================
+
+function spawnClassicObstacle() {
+  const canBird = score >= RULES.birdsFrom;
+  if (canBird && Math.random() < 0.25) {
+    // Quş: alçaq (üstündən tullan) və ya yüksək (altından keç, tullanma!)
+    const high = Math.random() < 0.45;
+    classicObs.push({ kind: "bird", x: W + 30, w: 30, h: 16, bottom: high ? GROUND - 54 : GROUND - 6 });
+  } else {
+    // Kaktus qrupu: 1–3 ədəd, kiçik və ya böyük
+    const big = Math.random() < 0.4;
+    const count = 1 + Math.floor(Math.random() * (score > 30 ? 3 : 2));
+    const one = big ? 18 : 12;
+    classicObs.push({ kind: "cactus", x: W + 30, w: one * count + (count - 1) * 2, h: big ? 40 : 28, count, big });
+  }
+}
+
+function updateClassic() {
+  frame++;
+  updatePlayerPhysics();
+
+  if (state === "playing") {
+    classicSpeed = Math.min(RULES.classicMaxSpeed, classicSpeed + RULES.classicAccel);
+    score += classicSpeed * 0.025;
+
+    // Yeni maneə: məsafə sürətə görə
+    nextObsIn -= classicSpeed;
+    if (nextObsIn <= 0) {
+      spawnClassicObstacle();
+      nextObsIn = 260 + Math.random() * 320 + classicSpeed * 12;
+    }
+
+    // 100 xal → keçid
+    if (score >= RULES.classicGoal) startTransition();
+  }
+
+  scrollWorld(classicSpeed);
+  for (const o of classicObs) {
+    o.x -= classicSpeed;
+    if (state === "playing" && touchesPlayer(o.x, o.bottom || GROUND, o.w, o.h)) {
+      endGame();
+      return;
+    }
+  }
+  classicObs = classicObs.filter((o) => o.x > -60);
+
+  if (state === "transition") {
+    transitionTimer++;
+    if (transitionTimer >= RULES.transitionFrames) openMenu("unlock");
+  }
+  updateEffects();
+}
+
+function startTransition() {
+  state = "transition";
+  transitionTimer = 0;
+  if (score > hiScore) { hiScore = Math.floor(score); storageSet("aiDinoHi", String(hiScore)); }
+  // Qalan maneələr "puf" edib yox olur: 3 saniyə maneəsiz qaçış
+  for (const o of classicObs) spawnParticles(o.x, (o.bottom || GROUND) - o.h / 2, "#888780", 10, 3, 3);
+  classicObs = [];
+  beep(523, 0.12);
+  setTimeout(() => beep(659, 0.12), 140);
+  setTimeout(() => beep(784, 0.12), 280);
+  setTimeout(() => beep(1047, 0.3), 420);
+}
+
+// ---------- "YOUR DINO" piksel şrifti (5×7 hərflər, internet lazım deyil) ----------
+
+const PIXEL_FONT = {
+  Y: ["1...1", "1...1", ".1.1.", "..1..", "..1..", "..1..", "..1.."],
+  O: [".111.", "1...1", "1...1", "1...1", "1...1", "1...1", ".111."],
+  U: ["1...1", "1...1", "1...1", "1...1", "1...1", "1...1", ".111."],
+  R: ["1111.", "1...1", "1...1", "1111.", "1.1..", "1..1.", "1...1"],
+  D: ["1111.", "1...1", "1...1", "1...1", "1...1", "1...1", "1111."],
+  I: ["111", ".1.", ".1.", ".1.", ".1.", ".1.", "111"],
+  N: ["1...1", "11..1", "1.1.1", "1.1.1", "1..11", "1...1", "1...1"],
+};
+
+// Buynuzlar: D-nin sol yuxarı küncü, O-nun sağ yuxarı küncü (hərfin piksel koordinatları ilə)
+const HORN_LEFT = [[0, -1], [0, -2], [-1, -3], [-1, -4]];
+const HORN_RIGHT = [[4, -1], [4, -2], [5, -3], [5, -4]];
+
+function drawPixelWord(word, cx, top, px, appear, horns) {
+  const widths = [...word].map((ch) => PIXEL_FONT[ch][0].length);
+  const total = widths.reduce((a, b) => a + b, 0) * px + (word.length - 1) * px;
+  let x = cx - total / 2;
+
+  [...word].forEach((ch, i) => {
+    const glyph = PIXEL_FONT[ch];
+    // Hər hərf ardıcıl olaraq yuxarıdan düşür
+    const t = Math.max(0, Math.min(1, appear * word.length - i));
+    if (t <= 0) { x += (widths[i] + 1) * px; return; }
+    const drop = (1 - t) * -40;
+
+    const cells = [];
+    glyph.forEach((row, r) => [...row].forEach((c, k) => { if (c === "1") cells.push([k, r, "#FAC775"]); }));
+    if (horns && i === 0) HORN_LEFT.forEach(([k, r]) => cells.push([k, r, "#F1EFE8"]));
+    if (horns && i === word.length - 1) HORN_RIGHT.forEach(([k, r]) => cells.push([k, r, "#F1EFE8"]));
+
+    ctx.globalAlpha = t;
+    // Kölgə (kənar xətt)
+    ctx.fillStyle = "#412402";
+    for (const [k, r] of cells) ctx.fillRect(x + k * px - 2, top + r * px + drop - 2, px + 4, px + 4);
+    for (const [k, r, col] of cells) {
+      ctx.fillStyle = col;
+      ctx.fillRect(x + k * px, top + r * px + drop, px, px);
+    }
+    ctx.globalAlpha = 1;
+    x += (widths[i] + 1) * px;
+  });
+}
+
+function drawYourDinoLogo(progress) {
+  const px = Math.max(5, Math.min(8, Math.floor(W / 110)));
+  const lineH = 7 * px;
+  const top = Math.max(30, (GROUND - (lineH * 2 + px * 3)) / 2 - 10);
+  drawPixelWord("YOUR", W / 2, top, px, progress * 1.6, false);
+  drawPixelWord("DINO", W / 2, top + lineH + px * 3, px, Math.max(0, progress * 1.6 - 0.5), true);
+}
+
+
+// ===================== 6. TAM REJİM: düşmənlər, maneələr, boss, bonuslar =====================
+
+// Oyunçu: cazibə, yerə enmə, sayğaclar (hər iki rejimdə)
+function updatePlayerPhysics() {
+  const wasInAir = player.y < GROUND;
+  player.vy += RULES.gravity;
+  player.y += player.vy;
+  if (player.y > GROUND) {
+    player.y = GROUND;
+    player.vy = 0;
+    if (wasInAir) {               // yerə endi: əzilmə effekti + toz
+      player.landTimer = 6;
+      spawnParticles(player.x, GROUND, mode === "classic" ? "#B4B2A9" : "#c8b8a0", 5, 2, 3);
+    }
+  }
+  if (cooldown > 0) cooldown--;
+  if (player.landTimer > 0) player.landTimer--;
+  if (player.attackTimer > 0) player.attackTimer--;
+  if (--player.blinkTimer < -6) player.blinkTimer = 120 + Math.random() * 120; // göz qırpma
+  if (invincible > 0) invincible--;
+  if (doubleTimer > 0) doubleTimer--;
+  if (slowTimer > 0) slowTimer--;
+}
+
+// Mərhələ keçildi (düşmən öldü və ya yanından keçdi)
 function passStage() {
   const oldLevel = level();
   stage++;
@@ -517,6 +835,10 @@ function endGame() {
   deathFrame = frame;
   shake = 12;
   beep(120, 0.5);
+  if (mode === "classic") {
+    if (score > hiScore) { hiScore = Math.floor(score); storageSet("aiDinoHi", String(hiScore)); }
+    return;
+  }
   if (stage > best) {
     best = stage;
     newRecord = true;
@@ -527,37 +849,6 @@ function endGame() {
     setTimeout(() => beep(784, 0.25), 540);
   }
 }
-
-// Klaviatura (xanaya yazı yazarkən oyun düymələri işləməsin)
-document.addEventListener("keydown", (e) => {
-  if (e.target.tagName === "INPUT" || e.target.tagName === "SELECT") return;
-  if (e.code === "Space" || e.code === "ArrowUp") { e.preventDefault(); primaryAction(); }
-  if (e.code === "KeyX") shoot();
-  if (e.code === "KeyP") togglePause();
-  if (e.code === "KeyM") toggleMute();
-});
-document.getElementById("jumpBtn").onclick = primaryAction;
-document.getElementById("shootBtn").onclick = shoot;
-canvas.addEventListener("click", primaryAction);
-
-// Toxunma: ekranın sol yarısı = tullan, sağ yarısı = vur
-canvas.addEventListener("touchstart", (e) => {
-  e.preventDefault(); // səhifə sürüşməsin və klik ikiqat işləməsin
-  const rect = canvas.getBoundingClientRect();
-  for (const t of e.changedTouches) {
-    const x = ((t.clientX - rect.left) / rect.width) * W;
-    if (state !== "playing") { primaryAction(); return; }
-    if (x < W / 2) jump(); else shoot();
-  }
-}, { passive: false });
-
-// Başqa vərəqəyə keçəndə avtomatik fasilə
-document.addEventListener("visibilitychange", () => {
-  if (document.hidden && state === "playing") state = "paused";
-});
-
-
-// ===================== 4. UPDATE: hərəkət, toqquşma, effektlər =====================
 
 function pickEnemyType() {
   const lvl = level();
@@ -580,8 +871,7 @@ function makeEnemy(type, x) {
 
 // Sağ kənarda yer varmı? (düşmənlər və maneələr bir-birinə çox yaxın çıxmasın)
 function rightEdgeFree(gap) {
-  const all = [...enemies, ...obstacles];
-  return all.every((o) => o.x < W + 30 - gap);
+  return [...enemies, ...obstacles].every((o) => o.x < W + 30 - gap);
 }
 
 function spawnEnemy() {
@@ -599,7 +889,7 @@ function spawnObstacle() {
   // Maneənin üstündən tullananda onu HAVADA vurmalısan, yoxsa ona çırpılırsan.
   if (stage >= RULES.hardStage && Math.random() < 0.45) {
     const f = makeEnemy("flyer", W + 30 + 150);
-    f.low = true; // bir az daha alçaqdan uçur
+    f.low = true;
     enemies.push(f);
   }
   return true;
@@ -616,39 +906,21 @@ function enemyY(e) {
 
 // Oyunçunun düzbucaqlısı ilə başqa düzbucaqlı üst-üstə düşürmü? (bir az bağışlayan)
 function touchesPlayer(cx, bottom, w, h) {
-  const pw = character.look.width, ph = character.look.height;
-  const overlapX = Math.abs(cx - player.x) < pw / 2 + w / 2 - 4;
-  const overlapY = player.y > bottom - h + 4 && player.y - ph < bottom;
+  const d = playerDims();
+  const overlapX = Math.abs(cx - player.x) < d.width / 2 + w / 2 - 4;
+  const overlapY = player.y > bottom - h + 4 && player.y - d.height < bottom;
   return overlapX && overlapY;
 }
 
-function update() {
+function updateFull() {
   frame++;
   const ts = timeScale();
   const speed = enemySpeed() * ts;
   scrollWorld(speed);
+  updatePlayerPhysics();
+  if (introTimer > 0) introTimer--;
 
-  // --- Oyunçu: cazibə onu aşağı çəkir, yerdən aşağı düşə bilməz ---
-  const wasInAir = player.y < GROUND;
-  player.vy += RULES.gravity;
-  player.y += player.vy;
-  if (player.y > GROUND) {
-    player.y = GROUND;
-    player.vy = 0;
-    if (wasInAir) {               // yerə endi: əzilmə effekti + toz
-      player.landTimer = 6;
-      spawnParticles(player.x, GROUND, "#c8b8a0", 5, 2, 3);
-    }
-  }
-  if (cooldown > 0) cooldown--;
-  if (player.landTimer > 0) player.landTimer--;
-  if (player.attackTimer > 0) player.attackTimer--;
-  if (--player.blinkTimer < -6) player.blinkTimer = 120 + Math.random() * 120; // göz qırpma
-  if (invincible > 0) invincible--;
-  if (doubleTimer > 0) doubleTimer--;
-  if (slowTimer > 0) slowTimer--;
-
-  // --- Boss mərhələsi (9, 19, 29...): adi düşmənlər dayanır, ekran boşalanda boss gəlir ---
+  // --- Boss mərhələsi (19, 29, 39...): adi düşmənlər dayanır, ekran boşalanda boss gəlir ---
   if (isBossStage()) {
     if (!boss && enemies.length === 0 && obstacles.length === 0) spawnBoss();
   } else {
@@ -770,7 +1042,7 @@ function spawnBoss() {
   const hp = hitsNeeded * damage();
   // Boss vuruş məsafəsinin sərhədində dayanır: güllə ona çatır, amma çox yaxın deyil
   const reach = player.x + character.look.width / 2 + range() + 20;
-  boss = { x: W + 70, targetX: Math.min(W - 110, reach), w: 56, h: 64, hp, maxHp: hp, flash: 0, fireTimer: 90, phase: 0 };
+  boss = { x: W + 70, targetX: Math.min(W - 110, reach), w: 56, h: 64, hp, maxHp: hp, flash: 0, fireTimer: 90 };
   showBigText("BOSS!", 70);
   showMessage(lvl >= 3 ? "Jump over low shots, stay down for high shots!" : "Jump over its shots!");
   beep(220, 0.4);
@@ -820,8 +1092,8 @@ function updateBoss(ts) {
 }
 
 function fireBossShot(high) {
-  if (!boss) return;
-  const speed = 3.6 + level() * 0.5; // 1-ci səviyyədə yavaş, sonra sürətlənir
+  if (!boss || mode !== "full") return;
+  const speed = 3.6 + level() * 0.5; // əvvəl yavaş, sonra sürətlənir
   // alçaq mərmi: üstündən tullan. Yüksək mərmi: tullansan dəyir, yerdə qal.
   const y = high ? GROUND - 70 : GROUND - 12;
   bossShots.push({ x: boss.x - boss.w / 2, y, vx: -speed, r: 8, high });
@@ -931,21 +1203,24 @@ function updateEffects() {
 }
 
 
-// ===================== 5. FON: göy, buludlar, təpələr, yer =====================
+// ===================== 7. FON: göy, buludlar, təpələr, yer =====================
 
-// Hər səviyyənin rəngləri: [göy, təpələr, yer]
+// Klassik rejim: boz-ağ, sadə. Sonra rənglər yavaş-yavaş açılır.
+const CLASSIC_PALETTE = { sky: [247, 247, 247], hill: [247, 247, 247], ground: [247, 247, 247], line: [83, 83, 83], mark: [150, 150, 150], cloud: [222, 222, 222] };
 const PALETTES = [
-  { sky: [159, 211, 242], hill: [127, 183, 126], ground: [160, 120, 90] },  // 1: gündüz
-  { sky: [246, 178, 107], hill: [201, 137, 91],  ground: [150, 100, 70] },  // 2: gün batımı
-  { sky: [142, 124, 195], hill: [107, 91, 149],  ground: [110, 85, 90] },   // 3: axşam
-  { sky: [28, 37, 65],    hill: [30, 58, 47],    ground: [60, 55, 60] },    // 4+: gecə
+  { sky: [159, 211, 242], hill: [127, 183, 126], ground: [160, 120, 90], line: [110, 80, 60], mark: [205, 180, 160], cloud: [255, 255, 255] }, // gündüz
+  { sky: [246, 178, 107], hill: [201, 137, 91],  ground: [150, 100, 70], line: [105, 70, 50], mark: [195, 160, 135], cloud: [255, 240, 225] }, // gün batımı
+  { sky: [142, 124, 195], hill: [107, 91, 149],  ground: [110, 85, 90],  line: [75, 60, 65],  mark: [150, 130, 135], cloud: [235, 230, 250] }, // axşam
+  { sky: [28, 37, 65],    hill: [30, 58, 47],    ground: [60, 55, 60],   line: [35, 32, 36],  mark: [100, 95, 100], cloud: [90, 100, 130] },  // gecə
 ];
-let colors = JSON.parse(JSON.stringify(PALETTES[0])); // hazırkı rənglər (yavaş-yavaş dəyişir)
+let colors = JSON.parse(JSON.stringify(CLASSIC_PALETTE)); // hazırkı rənglər (yavaş-yavaş dəyişir)
 let cloudOffset = 0, hillOffset = 0, groundOffset = 0, nightAmount = 0;
+let CLOUDS = [], STARS = [];
 
-// Buludlar və ulduzlar bir dəfə təsadüfi yaradılır
-const CLOUDS = Array.from({ length: 6 }, (_, i) => ({ x: i * 170 + Math.random() * 60, y: 25 + Math.random() * 50, s: 0.7 + Math.random() * 0.6 }));
-const STARS = Array.from({ length: 40 }, () => ({ x: Math.random() * W, y: Math.random() * (GROUND - 80), phase: Math.random() * 6 }));
+function makeSky() {
+  CLOUDS = Array.from({ length: Math.ceil(W / 150) }, (_, i) => ({ x: i * 170 + Math.random() * 60, y: 25 + Math.random() * 55, s: 0.7 + Math.random() * 0.6 }));
+  STARS = Array.from({ length: Math.ceil(W / 18) }, () => ({ x: Math.random() * W, y: Math.random() * (GROUND - 80), phase: Math.random() * 6 }));
+}
 
 function scrollWorld(speed) {
   cloudOffset += speed * 0.1;
@@ -953,14 +1228,23 @@ function scrollWorld(speed) {
   groundOffset += speed;
 }
 
-function rgb(c) { return `rgb(${c[0] | 0}, ${c[1] | 0}, ${c[2] | 0})`; }
+function rgb(c, a = 1) { return `rgba(${c[0] | 0}, ${c[1] | 0}, ${c[2] | 0}, ${a})`; }
+
+function targetPalette() {
+  if (mode === "classic") {
+    const colorful = state === "transition" || (state === "menu" && menuContext === "unlock");
+    return colorful ? PALETTES[1] : CLASSIC_PALETTE;
+  }
+  return PALETTES[Math.min(level(), PALETTES.length) - 1];
+}
 
 function updateColors() {
-  const target = PALETTES[Math.min(level(), PALETTES.length) - 1];
-  for (const key of ["sky", "hill", "ground"]) {
-    for (let i = 0; i < 3; i++) colors[key][i] += (target[key][i] - colors[key][i]) * 0.05; // yumşaq keçid
+  const target = targetPalette();
+  const speed = state === "transition" ? 0.025 : 0.05; // keçiddə rənglər yavaş açılır
+  for (const key of Object.keys(target)) {
+    for (let i = 0; i < 3; i++) colors[key][i] += (target[key][i] - colors[key][i]) * speed;
   }
-  const nightTarget = level() >= 4 ? 1 : 0;
+  const nightTarget = mode === "full" && level() >= 4 ? 1 : 0;
   nightAmount += (nightTarget - nightAmount) * 0.05;
 }
 
@@ -986,7 +1270,7 @@ function drawBackground() {
   }
 
   // Buludlar (ən yavaş)
-  ctx.fillStyle = `rgba(255, 255, 255, ${0.85 - nightAmount * 0.6})`;
+  ctx.fillStyle = rgb(colors.cloud, 0.9);
   for (const c of CLOUDS) {
     const span = W + 200;
     const x = ((((c.x - cloudOffset) % span) + span) % span) - 100;
@@ -1004,16 +1288,16 @@ function drawBackground() {
     ctx.fill();
   }
 
-  // Yer (ən sürətli, düşmənlərlə eyni sürətdə)
+  // Yer (ən sürətli, maneələrlə eyni sürətdə)
   ctx.fillStyle = rgb(colors.ground);
   ctx.fillRect(-20, GROUND, W + 40, H - GROUND + 20);
-  ctx.fillStyle = "rgba(0, 0, 0, 0.25)";
-  ctx.fillRect(-20, GROUND, W + 40, 3);
-  ctx.fillStyle = "rgba(255, 255, 255, 0.18)";
+  ctx.fillStyle = rgb(colors.line);
+  ctx.fillRect(-20, GROUND, W + 40, 2);
+  ctx.fillStyle = rgb(colors.mark, 0.6);
   const gx = groundOffset % 40;
   for (let x = -gx; x < W + 40; x += 40) {
-    ctx.fillRect(x, GROUND + 12, 10, 2);
-    ctx.fillRect(x + 22, GROUND + 24, 6, 2);
+    ctx.fillRect(x, GROUND + 10, 8, 2);
+    ctx.fillRect(x + 22, GROUND + 20, 4, 2);
   }
 }
 
@@ -1026,7 +1310,84 @@ function drawCloud(x, y, s) {
 }
 
 
-// ===================== 6. ÇƏKMƏK: personaj, vuruş, düşmən, boss =====================
+// ===================== 8. ÇƏKMƏK =====================
+
+const INK = "#535353"; // klassik rejimin rəngi
+
+// Klassik dino: sadə, boz, belində tikanlar (öz dizaynımız)
+function drawClassicDino(x, y, opts = {}) {
+  ctx.save();
+  ctx.translate(x, y);
+  if (opts.lean) ctx.rotate(opts.lean);
+  ctx.fillStyle = INK;
+
+  // Ayaqlar (qaçarkən növbə ilə qalxır)
+  const step = opts.legs ? Math.floor(opts.legs) % 2 : -1;
+  ctx.fillRect(-8, -12, 5, step === 0 ? 8 : 12);
+  ctx.fillRect(2, -12, 5, step === 1 ? 8 : 12);
+
+  // Quyruq
+  ctx.beginPath();
+  ctx.moveTo(-12, -30); ctx.lineTo(-27, -21); ctx.lineTo(-12, -15);
+  ctx.fill();
+  // Bədən
+  ctx.fillRect(-13, -32, 24, 21);
+  // Beldəki tikanlar
+  ctx.beginPath();
+  for (const sx of [-11, -5, 1]) { ctx.moveTo(sx, -32); ctx.lineTo(sx + 3, -38); ctx.lineTo(sx + 6, -32); }
+  ctx.fill();
+  // Boyun və baş
+  ctx.fillRect(4, -41, 9, 11);
+  ctx.fillRect(4, -51, 22, 12);
+  ctx.fillRect(10, -40, 14, 3); // alt çənə
+  // Qol
+  ctx.fillRect(10, -26, 7, 3);
+  // Göz
+  if (opts.dead) {
+    ctx.strokeStyle = "#ffffff";
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.moveTo(15, -48); ctx.lineTo(20, -43);
+    ctx.moveTo(20, -48); ctx.lineTo(15, -43);
+    ctx.stroke();
+  } else {
+    ctx.fillStyle = "#ffffff";
+    ctx.fillRect(16, -48, 4, 4);
+  }
+  ctx.restore();
+}
+
+function drawClassicObstacle(o) {
+  ctx.fillStyle = INK;
+  if (o.kind === "bird") {
+    // Sadə quş: bədən, dimdik, qanadlar yuxarı-aşağı çırpır
+    const x = o.x - o.w / 2, y = o.bottom - o.h;
+    const up = Math.floor(frame / 10) % 2 === 0;
+    ctx.fillRect(x + 6, y + 6, 20, 6);
+    ctx.fillRect(x, y + 7, 6, 3);
+    ctx.beginPath();
+    if (up) { ctx.moveTo(x + 10, y + 6); ctx.lineTo(x + 18, y - 6); ctx.lineTo(x + 22, y + 6); }
+    else { ctx.moveTo(x + 10, y + 12); ctx.lineTo(x + 18, y + 22); ctx.lineTo(x + 22, y + 12); }
+    ctx.fill();
+    ctx.fillStyle = "#ffffff";
+    ctx.fillRect(x + 8, y + 7, 2, 2);
+    return;
+  }
+  // Kaktus qrupu
+  const one = o.big ? 18 : 12;
+  let left = o.x - o.w / 2;
+  for (let i = 0; i < o.count; i++) {
+    const top = GROUND - o.h + (i % 2) * 3;
+    const stem = Math.max(4, one * 0.45);
+    const sx = left + (one - stem) / 2;
+    ctx.fillRect(sx, top, stem, GROUND - top);
+    ctx.fillRect(left, top + o.h * 0.35, stem * 0.6, o.h * 0.25);
+    ctx.fillRect(left, top + o.h * 0.5, sx - left, 3);
+    ctx.fillRect(left + one - stem * 0.6, top + o.h * 0.25, stem * 0.6, o.h * 0.25);
+    ctx.fillRect(sx + stem, top + o.h * 0.42, left + one - sx - stem, 3);
+    left += one + 2;
+  }
+}
 
 // Şəkilləri bir dəfə yükləyib yadda saxlayırıq (hər kadrda yenidən yaratmamaq üçün)
 const imageCache = new Map();
@@ -1134,17 +1495,27 @@ function drawCharacter(c, L, x, y, opts = {}) {
 }
 
 function drawPlayer() {
-  const L = character.look;
   const onGround = player.y >= GROUND;
-  const opts = {};
+  const running = state === "playing" || state === "transition";
 
+  if (mode === "classic") {
+    if (state === "over") {
+      drawClassicDino(player.x, player.y, { dead: true });
+      return;
+    }
+    drawClassicDino(player.x, player.y, { legs: onGround && running ? frame / 6 : 0 });
+    return;
+  }
+
+  const L = character.look;
+  const opts = {};
   if (state === "over") {
     // Ölüm: personaj arxaya aşır, gözlər "x x"
     player.deathAnim = Math.min(1, player.deathAnim + 0.08);
     opts.lean = -Math.PI / 2 * player.deathAnim;
     opts.dead = true;
   } else {
-    if (onGround) {
+    if (onGround && running) {
       opts.legs = frame * 0.4;                         // qaçış
       opts.bob = Math.abs(Math.sin(frame * 0.4)) * 2;  // yuxarı-aşağı
     }
@@ -1283,7 +1654,7 @@ function drawObstacle(o) {
     ctx.fillRect(left + 14, top + 10, 4, 12);
   } else {
     // Sınıq Wi-Fi router: qutu, antenalar, qırmızı "x"
-    ctx.fillStyle = "#D3D1C7";                      // açıq boz: gecə də görünür
+    ctx.fillStyle = "#D3D1C7";
     ctx.fillRect(left, top + 8, t.w, t.h - 8);
     ctx.fillStyle = "#888780";
     ctx.fillRect(left + 4, top, 3, 9);
@@ -1387,7 +1758,7 @@ function drawEffects() {
 }
 
 
-// ===================== 7. EKRANLAR VƏ MƏLUMAT PANELİ =====================
+// ===================== 9. EKRAN YAZILARI =====================
 
 // Kənarı tünd olan ağ yazı: istənilən göy rəngində oxunur
 function outlinedText(text, x, y, font, fill = "#ffffff", align = "left") {
@@ -1402,6 +1773,17 @@ function outlinedText(text, x, y, font, fill = "#ffffff", align = "left") {
   ctx.textAlign = "left";
 }
 
+// Klassik rejimin sadə yazısı (kənar xəttsiz, boz)
+function inkText(text, x, y, size, align = "center", bold = true) {
+  ctx.font = `${bold ? "bold " : ""}${size}px ui-monospace, "Courier New", monospace`;
+  ctx.textAlign = align;
+  ctx.fillStyle = INK;
+  ctx.fillText(text, x, y);
+  ctx.textAlign = "left";
+}
+
+function pad5(n) { return String(Math.floor(n)).padStart(5, "0"); }
+
 function roundRect(x, y, w, h, r) {
   ctx.beginPath();
   ctx.moveTo(x + r, y);
@@ -1412,26 +1794,34 @@ function roundRect(x, y, w, h, r) {
   ctx.closePath();
 }
 
+// Başlanğıc ekranı: sadə, klassik
 function drawTitleScreen() {
-  outlinedText("AI DINO", W / 2, 58, "bold 44px system-ui, sans-serif", "#ffffff", "center");
-  outlinedText(`${character.look.name} — ${character.attack.name}`, W / 2, 88, "16px system-ui, sans-serif", "#ffffff", "center");
-  const prompt = isTouch ? "Tap to start" : "Press Space or click to start";
-  if (Math.floor(frame / 30) % 2 === 0) { // yanıb-sönən yazı
-    outlinedText(prompt, W / 2, 114, "bold 16px system-ui, sans-serif", "#FAC775", "center");
-  }
-  // Personaj böyük ölçüdə, yuxarı-aşağı yellənir
-  const bobY = GROUND - 4 - Math.abs(Math.sin(frame * 0.05)) * 10;
-  drawCharacter(ctx, character.look, W / 2, bobY, { scale: 1.6, legs: frame * 0.2 });
-
-  const hint = isTouch ? "Tap left = jump  ·  Tap right = attack" : "Space / click = jump   ·   X = attack   ·   P = pause   ·   M = mute";
-  outlinedText(hint, W / 2, H - 12, "13px system-ui, sans-serif", "#ffffff", "center");
-  outlinedText(`Best: ${best}`, W - 16, 24, "bold 14px system-ui, sans-serif", "#ffffff", "right");
+  drawClassicDino(player ? player.x : 90, GROUND, {});
+  inkText(isTouch ? "TAP TO START" : "PRESS SPACE TO START", W / 2, GROUND - 90, 18);
+  inkText(isTouch ? "tap = jump" : "space / click = jump", W / 2, GROUND - 64, 13, "center", false);
+  inkText("reach 100 to unlock something special...", W / 2, H - 14, 12, "center", false);
+  if (hiScore > 0) inkText(`HI ${pad5(hiScore)}`, W - 16, 26, 15, "right");
 }
 
-function drawHUD() {
+function drawClassicHUD() {
+  const blink = state === "playing" && Math.floor(score) % 25 === 0 && score > 1 && Math.floor(frame / 8) % 2 === 0;
+  if (!blink) inkText(`HI ${pad5(hiScore)}   ${pad5(score)}`, W - 16, 26, 15, "right");
+}
+
+function drawClassicGameOver() {
+  inkText("G A M E   O V E R", W / 2, GROUND - 100, 22);
+  if (frame - deathFrame > 42) inkText(isTouch ? "tap to try again" : "press space to try again", W / 2, GROUND - 70, 13, "center", false);
+}
+
+function drawFullHUD() {
   outlinedText(`Stage: ${stage}   Level: ${level()}   Damage: ${damage()}   Best: ${best}`,
     16, 24, "bold 14px system-ui, sans-serif");
-  outlinedText(character.look.name + (muted ? "  (muted)" : ""), W - 16, 24, "bold 14px system-ui, sans-serif", "#ffffff", "right");
+
+  // Fasilə işarəsi (toxunmaqla da açılır) və personajın adı
+  ctx.fillStyle = "rgba(255,255,255,0.85)";
+  ctx.fillRect(W - 30, 10, 5, 16);
+  ctx.fillRect(W - 21, 10, 5, 16);
+  outlinedText(character.look.name + (muted ? "  (muted)" : ""), W - 40, 24, "bold 14px system-ui, sans-serif", "#ffffff", "right");
   if (messageTimer > 0) outlinedText(message, 16, 46, "14px system-ui, sans-serif", "#FAC775");
 
   // Ürəklər: yalnız əlavə can qazanılandan sonra görünür
@@ -1461,10 +1851,20 @@ function drawHUD() {
     const size = 16 + Math.min(combo, 6) * 2;
     outlinedText(`x${combo}`, player.x, player.y - character.look.height - 22, `bold ${size}px system-ui, sans-serif`, "#F0997B", "center");
   }
+
+  // İdarəetmə: tam rejimin əvvəlində bir dəfə göstərilir
+  if (introTimer > 0 && state === "playing") {
+    ctx.globalAlpha = Math.min(1, introTimer / 40);
+    const text = isTouch
+      ? "Tap left = jump   ·   Tap right = attack   ·   Tap ❚❚ = pause"
+      : "Space = jump   ·   X = attack   ·   P = pause / menu   ·   M = mute";
+    outlinedText(text, W / 2, H - 14, "bold 14px system-ui, sans-serif", "#ffffff", "center");
+    ctx.globalAlpha = 1;
+  }
 }
 
 function drawOverlays() {
-  // Yavaş hərəkət: ekranın kənarları bənövşəyi
+  // Yavaş hərəkət: ekran bir az bənövşəyi
   if (slowTimer > 0 && state === "playing") {
     ctx.fillStyle = "rgba(127, 119, 221, 0.12)";
     ctx.fillRect(0, 0, W, H);
@@ -1477,13 +1877,6 @@ function drawOverlays() {
   if (bigTextTimer > 0) {
     const grow = 1 + (60 - Math.min(60, bigTextTimer)) * 0.004;
     outlinedText(bigText, W / 2, H / 2 - 10, `bold ${Math.round(40 * grow)}px system-ui, sans-serif`, "#FAC775", "center");
-  }
-
-  if (state === "paused") {
-    ctx.fillStyle = "rgba(0, 0, 0, 0.5)";
-    ctx.fillRect(0, 0, W, H);
-    outlinedText("PAUSED", W / 2, H / 2 - 8, "bold 36px system-ui, sans-serif", "#ffffff", "center");
-    outlinedText("Press P to continue", W / 2, H / 2 + 22, "16px system-ui, sans-serif", "#ffffff", "center");
   }
 
   if (state === "over") {
@@ -1511,6 +1904,7 @@ function drawOverlays() {
 }
 
 function draw() {
+  ctx.setTransform(pixelK, 0, 0, pixelK, 0, 0); // "oyun pikseli" → ekran pikseli
   ctx.clearRect(0, 0, W, H);
 
   // Titrəmə: hər şeyi kiçik təsadüfi məsafəyə sürüşdürürük
@@ -1525,6 +1919,18 @@ function draw() {
     return;
   }
 
+  if (mode === "classic") {
+    classicObs.forEach(drawClassicObstacle);
+    drawPlayer();
+    drawEffects();
+    ctx.restore();
+    const showLogo = state === "transition" || (state === "menu" && menuContext === "unlock");
+    if (showLogo) drawYourDinoLogo(state === "transition" ? Math.min(1, transitionTimer / (RULES.transitionFrames * 0.55)) : 1);
+    else drawClassicHUD();
+    if (state === "over") drawClassicGameOver();
+    return;
+  }
+
   obstacles.forEach(drawObstacle);
   drawBoss();
   drawPowerups();
@@ -1535,20 +1941,24 @@ function draw() {
   drawEffects();
   ctx.restore();
 
-  drawHUD();
+  drawFullHUD();
   drawOverlays();
 }
 
 // Əsas dövr: saniyədə ~60 dəfə update() + draw()
 function loop() {
-  if (state === "playing") update();
-  else if (state === "over") { frame++; updateEffects(); } // ölüm animasiyası və hissəciklər davam edir
+  if (state === "playing" || state === "transition") {
+    if (mode === "classic") updateClassic(); else updateFull();
+  } else if (state === "over") {
+    frame++;
+    updateEffects(); // ölüm animasiyası və hissəciklər davam edir
+  }
   draw();
   requestAnimationFrame(loop);
 }
 
 
-// ===================== 8. SƏS =====================
+// ===================== 10. SƏS =====================
 
 let audioCtx;
 function getAudioCtx() {
@@ -1577,24 +1987,35 @@ function beep(frequency, duration = 0.08) {
   } catch (e) {}
 }
 
-// Personajın döyüş sözü (ElevenLabs TTS).
-// Bir söz bitməmiş ikincisi başlamasın deyə, hazırda çalınan səsi yadda saxlayırıq.
+// Personajın döyüş sözü: əvvəlcə ElevenLabs səsi, yoxdursa cihazdan seçilmiş "Battle cry".
+// Bir söz bitməmiş ikincisi başlamasın deyə, nə vaxt bitəcəyini yadda saxlayırıq.
 let currentVoice = null;
+let cryBusyUntil = 0;
 
 function playVoice() {
-  if (!character.voice || muted) return false;
-  if (currentVoice && !currentVoice.ended && !currentVoice.paused) return true; // hələ danışır
-  currentVoice = new Audio(character.voice);
-  currentVoice.volume = 0.8;
-  currentVoice.play().catch(() => {});
-  return true;
+  if (muted) return false;
+  if (character.voice) {
+    if (currentVoice && !currentVoice.ended && !currentVoice.paused) return true; // hələ danışır
+    currentVoice = new Audio(character.voice);
+    currentVoice.volume = 0.8;
+    currentVoice.play().catch(() => {});
+    return true;
+  }
+  if (customSounds.cry) {
+    const ac = getAudioCtx();
+    if (ac && ac.currentTime < cryBusyUntil) return true;
+    if (playCustom("cry")) cryBusyUntil = ac.currentTime + customSounds.cry.duration;
+    return true;
+  }
+  return false;
 }
 
-// ---------- Öz səslərin: kompüterdən/telefondan, internetsiz ----------
+// ---------- Öz səslərin: cihazdan, internetsiz ----------
 // Səs faylı brauzerdə açılır, ilk 1.5 saniyəsi götürülür, kiçik WAV-a çevrilir
 // və cihazın yaddaşında saxlanır. Bütün personajlar üçün işləyir.
 
-const SOUND_SLOTS = ["attack", "jump"];
+const SOUND_SLOTS = ["attack", "jump", "cry"];
+const SOUND_DEFAULT_LABEL = { attack: "Default beep", jump: "Default beep", cry: "None" };
 const customSounds = {};   // slot → AudioBuffer (çalmağa hazır)
 
 function playCustom(slot) {
@@ -1615,7 +2036,7 @@ function playCustom(slot) {
   }
 }
 
-// Vuruş: öz səsin varsa o, yoxsa "bip"; personaj susubsa, döyüş sözünü də deyir
+// Vuruş: öz səs effektin varsa o, yoxsa "bip"; personaj susubsa, döyüş sözünü də deyir
 function playAttackSound() {
   if (!playCustom("attack")) beep(300, 0.12);
   playVoice();
@@ -1690,7 +2111,7 @@ function setupSounds() {
     const status = document.getElementById(`sound-${slot}-status`);
     const refresh = () => {
       const has = !!storageGet("aiDinoSound_" + slot);
-      status.textContent = has ? "Your sound" : "Default beep";
+      status.textContent = has ? "Your sound" : SOUND_DEFAULT_LABEL[slot];
       document.getElementById(`sound-${slot}-remove`).hidden = !has;
     };
 
@@ -1698,7 +2119,7 @@ function setupSounds() {
       status.textContent = "Loading…";
       try {
         const dataUrl = await prepareSound(input.files[0]);
-        storageSet("aiDinoSound_" + slot, dataUrl);
+        if (!storageSet("aiDinoSound_" + slot, dataUrl)) throw new Error("Not enough storage space.");
         await loadCustomSound(slot);
         refresh();
         playCustom(slot);
@@ -1709,21 +2130,31 @@ function setupSounds() {
     };
     document.getElementById(`sound-${slot}-test`).onclick = () => {
       if (slot === "attack") { if (!playCustom("attack")) beep(300, 0.12); }
-      else playJumpSound();
+      else if (slot === "jump") playJumpSound();
+      else if (!playCustom("cry")) status.textContent = "No battle cry yet — choose a file.";
     };
     document.getElementById(`sound-${slot}-remove`).onclick = () => {
       storageRemove("aiDinoSound_" + slot);
       delete customSounds[slot];
       refresh();
     };
-    loadCustomSound(slot);
+    if (storageGet("aiDinoSound_" + slot)) loadCustomSound(slot);
     refresh();
   }
+
+  // Sound → ElevenLabs bölməsindəki "▶ Play": hazırkı personajın səsini dinlət
+  const playBtn = document.getElementById("playVoiceBtn");
+  if (playBtn) playBtn.onclick = () => {
+    if (!playVoice()) document.getElementById("voiceStatus").textContent = "This character has no voice yet.";
+  };
 }
 
 
 // ===================== BAŞLAT =====================
+resize();
+player = newPlayer();
 renderCollection();
 setupManualForm();
 setupSounds();
+setupMenu();
 loop();

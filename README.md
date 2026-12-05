@@ -104,6 +104,17 @@ Açarlar olmasa da oyun standart personajla işləyir. Sadəcə "AI ilə yarat" 
 
 ## Oyun dizaynı (Best Game Design üçün)
 
+**Oyunun axını:** Tam ekran. 1-ci səviyyə klassik dino oyunudur (boz-ağ, yalnız tullanmaq, kaktus və quşlar).
+100 xalda maneələr yox olur, dünya rənglənir, piksel şriftlə **YOUR DINO** loqosu çıxır (D və O-da buynuzlar),
+sonra menyu açılır: **Character** (Create with Gemini / Add from device) və **Sound** (Create with ElevenLabs /
+Choose from device: attack effect, jump effect, battle cry). **Continue** → 2-ci səviyyədən tam oyun.
+Fasilə (P / Esc / sağ yuxarı küncə toxunmaq) eyni menyunu açır, klavişlər də orada yazılır.
+
+| Klassik rejim, keçid, loqo | `updateClassic`, `startTransition`, `drawYourDinoLogo`, `PIXEL_FONT` |
+|---|---|
+| Menyu | `openMenu`, `closeMenu`, `showPanel`, `showTab` (game.js), formalar: creator.js |
+| Tam ekran | `resize` |
+
 | Xüsusiyyət | Harada (game.js) |
 |---|---|
 | Başlanğıc ekranı, fasilə (P), "Game Over" paneli | `drawTitleScreen`, `drawOverlays`, `state` |
