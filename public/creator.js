@@ -48,16 +48,33 @@ createBtn.onclick = async () => {
   statusEl.textContent = "AI is creating your character... (10-20 seconds)";
 
   try {
-    // 3 sorğunu EYNİ ANDA göndəririk (növbə ilə gözləməkdən daha sürətlidir)
-    const [look, attack, voice] = await Promise.all([
-      postJSON("/api/look", { description: lookText }),
-      postJSON("/api/attack", { description: attackText }),
+    // 3 sorğunu EYNİ ANDA göndəririk (növbə ilə gözləməkdən daha sürətlidir).
+    // allSettled: biri alınmasa belə, alınanları saxlayırıq (kredit boşa getməsin)
+    // Gemini (görünüş + vuruş, 1 sorğu) və ElevenLabs (səs) eyni anda
+    const [gemini, voice] = await Promise.allSettled([
+      postJSON("/api/character", { look: lookText, attack: attackText }),
       postJSON("/api/voice", { text: soundText, voiceId }),
     ]);
 
-    saveCharacter({ look, attack, voice: voice.audio, battleCry: soundText }); // game.js-dəki funksiya
-    playVoice(); // yeni səsi dərhal dinlət
-    statusEl.textContent = `Ready: ${character.look.name} — ${character.attack.name}. Press Space to play!`;
+    // Alınmayan hissə üçün köhnə personajın uyğun hissəsini saxlayırıq
+    const geminiOk = gemini.status === "fulfilled";
+    const voiceOk = voice.status === "fulfilled";
+    saveCharacter({
+      look: geminiOk ? gemini.value.look : character.look,
+      attack: geminiOk ? gemini.value.attack : character.attack,
+      voice: voiceOk ? voice.value.audio : character.voice,
+      battleCry: voiceOk ? soundText : character.battleCry,
+    }); // game.js-dəki funksiya
+    if (voiceOk) playVoice(); // yeni səsi dərhal dinlət
+
+    if (geminiOk && voiceOk) {
+      statusEl.textContent = `Ready: ${character.look.name} — ${character.attack.name} (made with ${gemini.value.provider}). Press Space to play!`;
+    } else {
+      const failed = [!geminiOk && "look and attack (Gemini)", !voiceOk && "voice (ElevenLabs)"].filter(Boolean);
+      const reason = (!geminiOk ? gemini : voice).reason.message;
+      console.error(reason);
+      statusEl.textContent = `Saved what worked. Could not create: ${failed.join(", ")}. Error: ${reason.slice(0, 120)}`;
+    }
   } catch (err) {
     console.error(err);
     statusEl.textContent = "Something went wrong: " + err.message;

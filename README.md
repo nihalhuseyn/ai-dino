@@ -62,8 +62,7 @@ Açarlar olmasa da oyun standart personajla işləyir. Sadəcə "AI ilə yarat" 
  [brauzer]                         [server.js]                 [AI]
  istifadəçi 3 xananı doldurur
         │
- creator.js ── POST /api/look ───►  askGemini() ───────────►  Gemini
-            ── POST /api/attack ─►  askGemini() ───────────►  Gemini
+ creator.js ── POST /api/character ► askGemini() ──────────►  Gemini (görünüş + vuruş, 1 sorğu)
             ── POST /api/voice ──►  fetch text-to-speech ───►  ElevenLabs
         │◄──────────── JSON / mp3 ──────┘
  saveCharacter() → localStorage (brauzerin yaddaşı)
@@ -82,6 +81,7 @@ Açarlar olmasa da oyun standart personajla işləyir. Sadəcə "AI ilə yarat" 
 
 ### Vacib anlayışlar (münsiflər soruşa bilər)
 - **Niyə server?** API açarı brauzer kodunda olsa, hər kəs görə bilər. Server onu gizlədir.
+- **Niyə 1 sorğu?** Pulsuz Gemini-də gündə cəmi 20 sorğu var. Görünüş və vuruşu bir sorğuda istəyirik ki, limit iki dəfə çox çatsın.
 - **Gemini nə qaytarır?** Şəkil yox, **JSON**: rənglər, forma, ölçü, sürət. Oyun personajı bu rəqəmlərlə özü çəkir. Bu üsul sürətlidir, az yer tutur və həmişə işləyir.
 - **`clean()` funksiyası nə edir?** AI bəzən səhv dəyər qaytarır (məsələn, sürət üçün rəqəm əvəzinə `"fast"` yazır). `clean()` hər dəyəri yoxlayır və səhvini standart dəyərlə əvəz edir. Oyun heç vaxt sınmır.
 - **İnternetsiz necə işləyir?** Personaj `localStorage`-də saxlanır, səhifənin faylları isə `sw.js` ilə yaddaşa yazılır.

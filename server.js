@@ -3,7 +3,7 @@
 //
 // Bu faylın 2 işi var:
 //   1) "public" qovluğundakı oyunu brauzerə göstərmək
-//   2) API açarlarını GİZLİ saxlayıb Gemini və ElevenLabs-a müraciət etmək
+//   2) API açarlarını GİZLİ saxlayıb Gemini, DigitalOcean və ElevenLabs-a müraciət etmək
 //
 // Niyə server lazımdır? API açarını brauzer koduna yazsaq, saytı açan
 // hər kəs onu görüb oğurlaya bilər. Server açarı özündə saxlayır.
@@ -18,15 +18,41 @@ app.use(express.static("public"));  // public/ qovluğunu sayt kimi göstəririk
 // Açarlar .env faylından (və ya DigitalOcean ayarlarından) gəlir
 const GEMINI_KEY = process.env.GEMINI_API_KEY;
 const GEMINI_MODEL = process.env.GEMINI_MODEL || "gemini-3.8-flash";
+const GEMINI_FALLBACK_MODEL = process.env.GEMINI_FALLBACK_MODEL || ""; // istəyə bağlı ehtiyat model
 const ELEVEN_KEY = process.env.ELEVENLABS_API_KEY;
 const ELEVEN_MODEL = process.env.ELEVENLABS_MODEL || "eleven_multilingual_v2";
 
 // ---------------------------------------------------------------------
 // Köməkçi funksiya: Gemini-yə sual verir və cavabı JSON kimi qaytarır
 // ---------------------------------------------------------------------
+// Gemini məşğul olanda (503) bir az gözləyib yenidən cəhd edirik.
+// Əsas model alınmasa, .env-də ehtiyat model yazılıbsa, onu da sınayırıq.
 async function askGemini(prompt) {
   if (!GEMINI_KEY) throw new Error("GEMINI_API_KEY is missing (check the .env file)");
 
+  const models = [GEMINI_MODEL, GEMINI_FALLBACK_MODEL].filter(Boolean);
+  let lastError;
+
+  for (const model of models) {
+    // 2 cəhd: gündəlik limit azdır, çox təkrar onu boşa xərcləyə bilər
+    for (let attempt = 1; attempt <= 2; attempt++) {
+      try {
+        return await askGeminiOnce(prompt, model);
+      } catch (err) {
+        lastError = err;
+        // Yalnız 503 (müvəqqəti məşğuldur) zamanı təkrar edirik.
+        // 429 = limit doldu: təkrar etmək kömək etməz, sadəcə daha çox limit yeyər.
+        if (err.status !== 503) throw err;
+        console.log(`Gemini (${model}) is busy, attempt ${attempt}/2. Waiting...`);
+        await new Promise((resolve) => setTimeout(resolve, 2000));
+      }
+    }
+  }
+  throw lastError;
+}
+
+// Gemini-yə BİR dəfə sorğu göndərir
+async function askGeminiOnce(prompt, model) {
   // Gemini-nin yeni "Interactions API" ünvanı
   const response = await fetch("https://generativelanguage.googleapis.com/v1beta/interactions", {
     method: "POST",
@@ -36,7 +62,7 @@ async function askGemini(prompt) {
       "Api-Revision": "2026-05-20",
     },
     body: JSON.stringify({
-      model: GEMINI_MODEL,
+      model,
       input: prompt,
       // Bu hissə Gemini-yə deyir: "yalnız JSON qaytar, başqa söz yazma"
       response_format: { type: "text", mime_type: "application/json" },
@@ -44,7 +70,9 @@ async function askGemini(prompt) {
   });
 
   if (!response.ok) {
-    throw new Error(`Gemini error ${response.status}: ${await response.text()}`);
+    const err = new Error(`Gemini error ${response.status}: ${await response.text()}`);
+    err.status = response.status; // yuxarıdakı funksiya bunu yoxlayır
+    throw err;
   }
 
   const data = await response.json();
@@ -56,43 +84,78 @@ async function askGemini(prompt) {
 }
 
 // ---------------------------------------------------------------------
-// MƏRHƏLƏ 1: Görünüş. İstifadəçi personajı təsvir edir, Gemini rəngləri seçir
-// (Prompt ingiliscə yazılıb, çünki model ingiliscə daha dəqiq işləyir.
-//  İstifadəçi isə istənilən dildə yaza bilər.)
+// EHTİYAT: DigitalOcean Serverless Inference
+// Gemini alınmasa (limit doldu, məşğuldur və s.), eyni sualı DigitalOcean-a veririk.
+// DigitalOcean OpenAI formatında işləyir: "messages" göndəririk, "choices" alırıq.
 // ---------------------------------------------------------------------
-app.post("/api/look", async (req, res) => {
-  try {
-    const description = String(req.body.description || "").slice(0, 200);
-    const look = await askGemini(
-      `You design a simple 2D pixel game character. The player's description: "${description}".
-Return ONLY this JSON:
-{"name":"short fun name, max 20 chars, same language as the description",
- "bodyColor":"#RRGGBB","accentColor":"#RRGGBB","eyeColor":"#RRGGBB",
- "topper":"one of: ears, antenna, spikes, hat, horns, none",
- "width":number 20-40,"height":number 28-48}`
-    );
-    res.json(look);
-  } catch (err) {
-    console.error(err);
-    res.status(500).json({ error: err.message });
+const DO_KEY = process.env.DO_MODEL_ACCESS_KEY;
+const DO_MODEL = process.env.DO_MODEL;
+
+async function askDigitalOcean(prompt) {
+  const response = await fetch("https://inference.do-ai.run/v1/chat/completions", {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      Authorization: `Bearer ${DO_KEY}`,
+    },
+    body: JSON.stringify({
+      model: DO_MODEL,
+      messages: [
+        { role: "system", content: "You reply with valid JSON only. No explanations, no markdown." },
+        { role: "user", content: prompt },
+      ],
+      max_tokens: 500, // cavab qısadır, limit krediti qoruyur
+    }),
+  });
+
+  if (!response.ok) {
+    throw new Error(`DigitalOcean error ${response.status}: ${await response.text()}`);
   }
-});
+
+  const data = await response.json();
+  let text = data.choices[0].message.content;
+  // Bəzi modellər JSON-u ```json ... ``` içinə qoyur: yalnız { ... } hissəsini kəsib götürürük
+  text = text.slice(text.indexOf("{"), text.lastIndexOf("}") + 1);
+  return JSON.parse(text);
+}
+
+// Əvvəlcə Gemini, alınmasa DigitalOcean. Hansının işlədiyini də qaytarırıq.
+async function askAI(prompt) {
+  try {
+    return { result: await askGemini(prompt), provider: "Gemini" };
+  } catch (geminiError) {
+    if (!DO_KEY || !DO_MODEL) throw geminiError; // ehtiyat qurulmayıbsa, Gemini xətasını göstər
+    console.log("Gemini failed, using DigitalOcean instead:", geminiError.message.slice(0, 100));
+    return { result: await askDigitalOcean(prompt), provider: "DigitalOcean" };
+  }
+}
 
 // ---------------------------------------------------------------------
-// MƏRHƏLƏ 2: Vuruş tərzi. Gemini effektin rəngini, formasını, sürətini seçir
+// MƏRHƏLƏ 1 + 2: Görünüş və vuruş tərzi — BİR sorğuda.
+// Pulsuz Gemini-də gündə cəmi 20 sorğu var, ona görə ikisini birləşdiririk:
+// 1 personaj = 1 Gemini sorğusu.
+// (Prompt ingiliscə yazılıb, çünki model ingiliscə daha dəqiq işləyir.)
 // ---------------------------------------------------------------------
-app.post("/api/attack", async (req, res) => {
+app.post("/api/character", async (req, res) => {
   try {
-    const description = String(req.body.description || "").slice(0, 200);
-    const attack = await askGemini(
-      `You design a projectile attack for a 2D game. The player's description: "${description}".
+    const lookText = String(req.body.look || "").slice(0, 200);
+    const attackText = String(req.body.attack || "").slice(0, 200);
+
+    const { result, provider } = await askAI(
+      `You design a simple 2D pixel game character and its projectile attack.
+Character description: "${lookText}"
+Attack description: "${attackText}"
 Return ONLY this JSON:
-{"name":"short name, max 20 chars, same language as the description",
- "color":"#RRGGBB","color2":"#RRGGBB",
- "shape":"one of: circle, diamond, zigzag, star",
- "size":number 4-14,"speed":number 6-14}`
+{"look":{"name":"short fun name, max 20 chars",
+  "bodyColor":"#RRGGBB","accentColor":"#RRGGBB","eyeColor":"#RRGGBB",
+  "topper":"one of: ears, antenna, spikes, hat, horns, none",
+  "width":number 20-40,"height":number 28-48},
+ "attack":{"name":"short attack name, max 20 chars",
+  "color":"#RRGGBB","color2":"#RRGGBB",
+  "shape":"one of: circle, diamond, zigzag, star",
+  "size":number 4-14,"speed":number 6-14}}`
     );
-    res.json(attack);
+    res.json({ look: result.look || {}, attack: result.attack || {}, provider });
   } catch (err) {
     console.error(err);
     res.status(500).json({ error: err.message });
