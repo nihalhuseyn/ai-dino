@@ -6,7 +6,7 @@
 //   internet yoxdursa → faylı yaddaşdan ver
 // =====================================================================
 
-const CACHE = "ai-dino-v5";
+const CACHE = "ai-dino-v8";
 const FILES = ["/", "/index.html", "/game.js", "/creator.js"];
 
 // Quraşdırılanda əsas faylları dərhal yaddaşa yazırıq

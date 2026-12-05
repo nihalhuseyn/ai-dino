@@ -237,13 +237,6 @@ function renderCollection() {
     box.appendChild(card);
   }
 
-  // "+" kartı: cihazdan şəkil ilə personaj əlavə etmək (internet lazım deyil)
-  const add = document.createElement("button");
-  add.className = "card add-card";
-  add.innerHTML = '<span class="plus">+</span><span class="card-name">Add from device</span>';
-  add.onclick = () => showTab("character", "device");
-  box.appendChild(add);
-
   const nameEl = document.getElementById("currentCharName");
   if (nameEl) nameEl.textContent = character.look.name;
 }
@@ -579,10 +572,12 @@ let currentPanel = "menu";
 let stateBeforeMenu = "playing";
 
 function controlsHTML() {
+  const row = (keys, what) => `<div class="row"><span class="keys">${keys}</span><span>${what}</span></div>`;
   if (isTouch) {
-    return "<b>Tap left half</b> jump<br><b>Tap right half</b> attack<br><b>Tap top-right</b> pause menu";
+    return row("<kbd>TAP LEFT</kbd>", "jump") + row("<kbd>TAP RIGHT</kbd>", "attack") + row("<kbd>❚❚</kbd>", "pause menu");
   }
-  return "<b>Space / ↑</b> jump<br><b>X</b> attack<br><b>P / Esc</b> pause menu<br><b>M</b> mute";
+  return row("<kbd>SPACE</kbd> <kbd>↑</kbd>", "jump") + row("<kbd>X</kbd>", "attack") +
+         row("<kbd>P</kbd> <kbd>ESC</kbd>", "pause menu") + row("<kbd>M</kbd>", "mute");
 }
 
 function openMenu(context) {
@@ -590,10 +585,10 @@ function openMenu(context) {
   stateBeforeMenu = state;
   state = "menu";
   const isPause = context === "pause";
-  document.getElementById("menuTitle").textContent = isPause ? "Paused" : "Customize your dino";
+  document.getElementById("menuTitle").textContent = isPause ? "Paused" : "Your Dino";
   document.getElementById("menuSub").textContent = isPause
     ? "Change your character or sounds, then resume."
-    : "Make it yours. You can change it later from the pause menu.";
+    : "Don't worry lol, you can change it later in P-P-Pause menu.";
   const info = document.getElementById("controlsInfo");
   info.innerHTML = controlsHTML();
   document.getElementById("btnContinue").textContent = isPause ? "Resume" : "Continue";

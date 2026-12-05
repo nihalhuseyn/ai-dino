@@ -5,62 +5,121 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>Your Dino</title>
   <style>
-    html, body { margin: 0; height: 100%; background: #f7f7f7; overflow: hidden; font-family: system-ui, sans-serif; color: #222; }
-    /* Oyun bütün ekranı tutur */
+    /* ---------- Ümumi ---------- */
+    html, body { margin: 0; height: 100%; background: #f7f7f7; overflow: hidden; color: #222; }
     #stage { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; }
     #game { display: block; touch-action: none; user-select: none; -webkit-user-select: none; }
 
-    /* Menyu: oyunun üstündə */
-    #overlay { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; background: rgba(20, 20, 30, 0.45); padding: 12px; box-sizing: border-box; }
+    /* ---------- Retro menyu: piksel çərçivə, qızılı rəng, köhnə oyun şrifti ---------- */
+    :root {
+      --gold: #FAC775; --gold-dark: #EF9F27; --brown: #412402;
+      --ink: #F1EFE8; --muted: #B4B2A9; --panel: #26231f; --panel-2: #34302a;
+      --retro: "Courier New", ui-monospace, "Lucida Console", monospace;
+    }
+    #overlay {
+      position: absolute; inset: 0; display: flex; align-items: center; justify-content: center;
+      padding: 12px; box-sizing: border-box;
+      /* tündləşdirmə + köhnə ekran xətləri */
+      background:
+        repeating-linear-gradient(0deg, rgba(0,0,0,0.18) 0 2px, transparent 2px 4px),
+        rgba(10, 8, 6, 0.55);
+    }
     #overlay[hidden] { display: none; }
-    .panel { background: #fff; border-radius: 16px; padding: 20px 22px; width: 100%; max-width: 520px; max-height: calc(100vh - 24px); overflow-y: auto; box-sizing: border-box; }
+    .panel {
+      background: var(--panel); color: var(--ink); font-family: var(--retro);
+      border: 4px solid var(--gold);
+      box-shadow: 0 0 0 4px var(--brown), 10px 10px 0 4px rgba(0,0,0,0.45);
+      padding: 20px 22px; width: 100%; max-width: 540px; max-height: calc(100vh - 40px);
+      overflow-y: auto; box-sizing: border-box; animation: pop 0.18s steps(3) both;
+    }
+    @keyframes pop { from { transform: scale(0.9); opacity: 0; } to { transform: scale(1); opacity: 1; } }
     .panel[hidden] { display: none; }
-    .panel h2 { font-size: 22px; margin: 0 0 4px; }
-    .panel p { margin: 0 0 12px; color: #555; font-size: 14px; }
-    .panel-head { display: flex; align-items: center; gap: 10px; margin-bottom: 12px; }
+    .panel h2 {
+      font-family: var(--retro); font-weight: 900; font-size: 26px; letter-spacing: 3px; text-transform: uppercase;
+      color: var(--gold); text-shadow: 3px 3px 0 var(--brown); margin: 0 0 6px;
+    }
+    .panel p { margin: 0 0 14px; color: var(--muted); font-size: 14px; }
+    .panel-head { display: flex; align-items: center; gap: 12px; margin-bottom: 12px; }
     .panel-head h2 { margin: 0; }
 
-    button { padding: 8px 14px; font-size: 15px; border-radius: 8px; border: 1px solid #999; background: #fff; cursor: pointer; color: #222; font-family: inherit; }
+    /* Düymələr: qalın çərçivə, kölgə, basanda "içəri girir" */
+    button, .file-btn {
+      font-family: var(--retro); font-weight: 700; font-size: 15px; letter-spacing: 1px; text-transform: uppercase;
+      color: var(--ink); background: var(--panel-2); border: 3px solid var(--ink); border-radius: 0;
+      padding: 8px 14px; cursor: pointer; box-shadow: 4px 4px 0 #000; transition: transform 0.05s;
+    }
+    button:hover, .file-btn:hover { background: #48423a; transform: translate(-1px, -1px); box-shadow: 5px 5px 0 #000; }
+    button:active, .file-btn:active { transform: translate(3px, 3px); box-shadow: 1px 1px 0 #000; }
     button:disabled { opacity: 0.5; }
-    button.main { background: #222; color: #fff; border-color: #222; }
-    button.back { padding: 6px 10px; }
-    .menu-buttons { display: flex; gap: 10px; margin: 6px 0 14px; }
-    .menu-buttons button { flex: 1; padding: 18px 0; font-size: 18px; font-weight: 600; border-radius: 12px; }
-    #btnContinue { width: 100%; padding: 12px 0; font-size: 17px; }
-    .controls-info { font-size: 14px; color: #444; background: #f3f3f3; border-radius: 10px; padding: 10px 12px; margin-bottom: 14px; line-height: 1.7; }
+    button.main { background: var(--gold); color: var(--brown); border-color: var(--brown); }
+    button.main:hover { background: #ffd894; }
+    button.back { padding: 6px 10px; font-size: 13px; }
+    .menu-buttons { display: flex; gap: 14px; margin: 6px 0 18px; }
+    .menu-buttons button { flex: 1; padding: 18px 0; font-size: 20px; letter-spacing: 3px; }
+    #btnContinue { width: 100%; padding: 14px 0; font-size: 20px; letter-spacing: 4px; }
+
+    /* Klavişlər */
+    .controls-info { font-size: 14px; color: var(--muted); background: #1a1815; border: 2px dashed #5F5E5A; padding: 10px 12px; margin-bottom: 18px; line-height: 2.1; }
     .controls-info[hidden] { display: none; }
-    .controls-info b { display: inline-block; min-width: 110px; }
-    .net { display: inline-block; font-size: 12px; padding: 2px 10px; border-radius: 20px; margin-top: 10px; }
-    .online { background: #e3f4e0; color: #27500A; }
-    .offline { background: #fcebeb; color: #791F1F; }
+    .controls-info .row { display: flex; align-items: center; gap: 10px; }
+    .controls-info .keys { min-width: 150px; }
+    kbd {
+      display: inline-block; font-family: var(--retro); font-weight: 700; font-size: 12px; color: var(--brown);
+      background: var(--gold); border: 2px solid var(--brown); box-shadow: 2px 2px 0 #000; padding: 0 6px; line-height: 20px;
+    }
 
-    .tabs { display: flex; gap: 6px; margin: 14px 0 10px; }
-    .tab { flex: 1; font-size: 14px; }
-    .tab.active { background: #222; color: #fff; border-color: #222; }
-    label { display: block; font-size: 14px; color: #555; margin-top: 10px; }
-    input, select { width: 100%; box-sizing: border-box; padding: 8px 10px; font-size: 15px; border: 1px solid #ccc; border-radius: 8px; font-family: inherit; }
-    input[type="file"] { border: none; padding: 6px 0; }
-    input[type="color"] { width: 60px; height: 36px; padding: 2px; }
-    .form-actions { margin-top: 14px; display: flex; gap: 8px; }
-    .status { font-size: 14px; color: #555; margin-top: 10px; min-height: 18px; }
-    .hint { font-size: 13px; color: #666; }
+    .net { display: inline-block; font-size: 12px; padding: 2px 8px; margin-top: 12px; border: 2px solid currentColor; }
+    .online { color: #97C459; }
+    .offline { color: #F09595; }
 
-    #collection { display: flex; flex-wrap: wrap; gap: 8px; }
-    .card { position: relative; width: 104px; border: 1px solid #ddd; border-radius: 12px; padding: 8px; text-align: center; background: #fff; box-sizing: border-box; }
-    .card.selected { border: 2px solid #378ADD; padding: 7px; }
-    .card canvas { width: 64px; height: 64px; border-radius: 8px; background: #E6F1FB; display: block; margin: 0 auto; }
-    .card-img { width: 64px; height: 64px; object-fit: contain; border-radius: 8px; background: #E6F1FB; display: block; margin: 0 auto; }
-    .card-name { font-size: 13px; margin-top: 6px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-    .card button { margin: 6px 0 0; padding: 4px 10px; font-size: 13px; }
-    .card .card-delete { position: absolute; top: 2px; right: 2px; margin: 0; padding: 0 6px; border: none; color: #999; background: transparent; }
-    .add-card { display: flex; flex-direction: column; align-items: center; justify-content: center; min-height: 128px; border: 2px dashed #bbb; color: #555; }
-    .add-card .plus { font-size: 34px; line-height: 1; }
-    #manualPreview { width: 96px; height: 96px; object-fit: contain; background: #E6F1FB; border-radius: 8px; margin-top: 8px; }
+    /* Vərəqlər */
+    .tabs { display: flex; gap: 8px; margin: 16px 0 12px; }
+    .tab { flex: 1; font-size: 13px; padding: 8px 4px; }
+    .tab.active { background: var(--gold); color: var(--brown); border-color: var(--brown); }
 
-    .sound-row { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; padding: 8px 0; border-bottom: 1px solid #eee; }
-    .sound-name { font-weight: 600; width: 100%; }
-    .sound-status { font-size: 13px; color: #666; flex: 1; min-width: 100px; }
-    .file-btn { display: inline-block; padding: 8px 14px; font-size: 15px; border-radius: 8px; border: 1px solid #999; background: #fff; cursor: pointer; color: #222; margin: 0; }
+    /* Formalar */
+    label { display: block; font-size: 13px; color: var(--muted); margin-top: 12px; text-transform: uppercase; letter-spacing: 1px; }
+    input, select {
+      width: 100%; box-sizing: border-box; padding: 9px 10px; font-size: 15px; font-family: var(--retro);
+      color: var(--ink); background: #1a1815; border: 2px solid #888780; border-radius: 0;
+    }
+    input:focus, select:focus { outline: none; border-color: var(--gold); }
+    input::placeholder { color: #6f6d66; }
+    input[type="file"] { border: none; padding: 6px 0; background: transparent; }
+    input[type="color"] { width: 60px; height: 38px; padding: 2px; }
+    .form-actions { margin-top: 16px; display: flex; gap: 10px; flex-wrap: wrap; }
+    .status { font-size: 14px; color: var(--gold); margin-top: 12px; min-height: 18px; }
+    .hint { font-size: 13px; color: var(--muted); }
+    .panel .hint b { color: var(--gold); }
+
+    /* Personaj kartları */
+    #collection { display: flex; flex-wrap: wrap; gap: 10px; }
+    .card { position: relative; width: 108px; border: 3px solid #5F5E5A; padding: 8px; text-align: center; background: var(--panel-2); box-sizing: border-box; }
+    .card.selected { border-color: var(--gold); box-shadow: 0 0 0 2px var(--brown); }
+    .card canvas, .card-img { width: 64px; height: 64px; background: #9fd3f2; display: block; margin: 0 auto; image-rendering: pixelated; }
+    .card-img { object-fit: contain; }
+    .card-name { font-size: 12px; margin-top: 6px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--ink); }
+    .card button { margin: 8px 0 0; padding: 4px 8px; font-size: 11px; box-shadow: 2px 2px 0 #000; border-width: 2px; }
+    .card .card-delete { position: absolute; top: 2px; right: 2px; margin: 0; padding: 0 5px; border: none; box-shadow: none; color: var(--muted); background: transparent; }
+    .add-card { display: flex; flex-direction: column; align-items: center; justify-content: center; min-height: 132px; border: 3px dashed #888780; box-shadow: none; }
+    .add-card .plus { font-size: 34px; line-height: 1; color: var(--gold); }
+    .add-card .card-name { white-space: normal; }
+    #manualPreview { width: 96px; height: 96px; object-fit: contain; background: #9fd3f2; margin-top: 8px; border: 2px solid #888780; }
+
+    /* Səs sətirləri */
+    .sound-row { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; padding: 10px 0; border-bottom: 2px dashed #5F5E5A; }
+    .sound-name { font-weight: 700; width: 100%; color: var(--gold); text-transform: uppercase; letter-spacing: 1px; font-size: 14px; }
+    .sound-name .hint { text-transform: none; letter-spacing: 0; font-weight: 400; }
+    .sound-status { font-size: 13px; color: var(--muted); flex: 1; min-width: 100px; }
+    .file-btn { display: inline-block; margin: 0; font-size: 13px; padding: 7px 10px; }
+    .sound-row button { font-size: 13px; padding: 7px 10px; }
+
+    /* Kiçik ekranlar */
+    @media (max-width: 480px) {
+      .panel { padding: 16px; }
+      .panel h2 { font-size: 21px; }
+      .menu-buttons button { font-size: 16px; padding: 14px 0; }
+    }
   </style>
 </head>
 <body>
