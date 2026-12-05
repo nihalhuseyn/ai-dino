@@ -30,6 +30,24 @@
     .card-name { font-size: 13px; margin-top: 6px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     .card button { margin: 6px 0 0; padding: 4px 10px; font-size: 13px; }
     .card .card-delete { position: absolute; top: 2px; right: 2px; margin: 0; padding: 0 6px; border: none; color: #999; background: transparent; }
+    .card-img { width: 64px; height: 64px; object-fit: contain; border-radius: 8px; background: #E6F1FB; display: block; margin: 0 auto; }
+    .add-card { margin: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; min-height: 128px; border: 2px dashed #bbb; color: #555; }
+    .add-card:hover { border-color: #378ADD; color: #185FA5; }
+    .add-card .plus { font-size: 36px; line-height: 1; }
+    .manual { border: 1px solid #ddd; border-radius: 12px; padding: 16px; margin-top: 12px; }
+    .manual h3 { font-size: 15px; margin: 0 0 4px; }
+    .manual .hint { font-size: 13px; color: #666; margin: 0 0 8px; }
+    .manual input[type="file"] { border: none; padding: 6px 0; }
+    .manual input[type="color"] { width: 60px; height: 36px; padding: 2px; }
+    #manualPreview { width: 96px; height: 96px; object-fit: contain; background: #E6F1FB; border-radius: 8px; margin-top: 8px; }
+    #manualStatus { font-size: 14px; color: #A32D2D; margin-top: 8px; min-height: 18px; }
+    .sounds { border: 1px solid #ddd; border-radius: 12px; padding: 12px 16px; }
+    .sounds .hint { font-size: 13px; color: #666; margin: 0 0 6px; }
+    .sound-row { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; padding: 6px 0; }
+    .sound-row button, .file-btn { margin: 0; }
+    .sound-name { font-weight: 600; width: 60px; }
+    .sound-status { font-size: 13px; color: #666; min-width: 110px; }
+    .file-btn { display: inline-block; padding: 8px 14px; font-size: 15px; border-radius: 8px; border: 1px solid #999; background: #fff; cursor: pointer; color: #222; margin-top: 0; }
     @media (max-width: 600px) {
       .controls button { flex: 1; padding: 14px 0; font-size: 17px; }
     }
@@ -49,6 +67,51 @@
   <!-- KOLLEKSİYA: yadda saxlanmış personajlar (oflayn da işləyir) -->
   <h2>Your characters</h2>
   <div id="collection"></div>
+
+  <!-- ÖZ ŞƏKLİNLƏ PERSONAJ: tamamilə oflayn, heç bir API yoxdur -->
+  <div id="manualForm" class="manual" hidden>
+    <h3>Add your own character</h3>
+    <p class="hint">Use any picture from your device. It stays on your device — no internet or AI needed.</p>
+    <label for="manualImage">Picture</label>
+    <input type="file" id="manualImage" accept="image/*">
+    <img id="manualPreview" alt="Preview" hidden>
+    <label for="manualName">Name</label>
+    <input id="manualName" maxlength="20" placeholder="My hero">
+    <label for="manualShape">Attack shape</label>
+    <select id="manualShape">
+      <option value="circle">Orb</option>
+      <option value="diamond">Crystal</option>
+      <option value="zigzag">Bolt</option>
+      <option value="star">Star</option>
+    </select>
+    <label for="manualColor">Attack color</label>
+    <input type="color" id="manualColor" value="#D85A30">
+    <div>
+      <button id="manualSave" class="main">Save character</button>
+      <button id="manualCancel">Cancel</button>
+    </div>
+    <div id="manualStatus"></div>
+  </div>
+
+  <!-- ÖZ SƏSLƏRİN: cihazdan səs faylı, internetsiz, bütün personajlar üçün -->
+  <h2>Sounds</h2>
+  <div class="sounds">
+    <p class="hint">Use your own sound files for attack and jump. They stay on your device — no internet needed. Only the first 1.5 seconds are used.</p>
+    <div class="sound-row">
+      <span class="sound-name">Attack</span>
+      <span id="sound-attack-status" class="sound-status">Default beep</span>
+      <label class="file-btn">Choose file<input type="file" id="sound-attack-file" accept="audio/*" hidden></label>
+      <button id="sound-attack-test">▶ Test</button>
+      <button id="sound-attack-remove" hidden>Remove</button>
+    </div>
+    <div class="sound-row">
+      <span class="sound-name">Jump</span>
+      <span id="sound-jump-status" class="sound-status">Default beep</span>
+      <label class="file-btn">Choose file<input type="file" id="sound-jump-file" accept="audio/*" hidden></label>
+      <button id="sound-jump-test">▶ Test</button>
+      <button id="sound-jump-remove" hidden>Remove</button>
+    </div>
+  </div>
 
   <h2>Create a new character</h2>
   <!-- PERSONAJ YARATMA: 3 mərhələ -->

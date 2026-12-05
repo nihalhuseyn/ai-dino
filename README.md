@@ -114,7 +114,14 @@ Açarlar olmasa da oyun standart personajla işləyir. Sadəcə "AI ilə yarat" 
 | 4 düşmən növü: walker, runner, tank, flyer | `ENEMY_TYPES` |
 | Kombo (ardıcıl öldürmələr), M = səssiz rejim | `onEnemyKilled`, `toggleMute` |
 | Telefon: sol tərəfə toxun = tullan, sağ tərəf = vur | `touchstart` |
-| Personaj kolleksiyası (4-ə qədər, oflayn) | `addToCollection`, `renderCollection` |
+| Personaj kolleksiyası (4-ə qədər, oflayn) + "+" ilə öz şəklindən personaj | `addToCollection`, `renderCollection`, `prepareImage` |
+| BOSS hər 10 mərhələdə: mərmi atır (alçaq = tullan, yüksək = yerdə qal), öləndə səviyyə artır | `spawnBoss`, `updateBoss`, `defeatBoss` |
+| Maneələr (kaktus, sınıq Wi-Fi router): vurmaq olmur, yalnız tullanmaq | `OBSTACLE_TYPES`, `updateObstacles` |
+| Bonuslar: qalxan, ikiqat atəş, yavaş hərəkət | `POWERUPS`, `collectPowerup` |
+| Can: 1 canla başlayırsan; hər 100 mərhələdə boss əlavə can buraxır (ürəklər yalnız onda görünür) | `RULES.lifeEvery`, `hurtPlayer` |
+| 50-ci mərhələdən sonra: qalxanlı düşmənlər (yalnız havadan vurulur) + maneə arxasında alçaq uçanlar | `RULES.hardStage`, `guard`, `spawnObstacle` |
+| Məsafə: güllə məsafənin sonunda solur və "puf" edib yox olur | `drawShot`, `updateShots` |
+| Öz səs faylların (vuruş, tullanma), internetsiz | `prepareSound`, `encodeWav`, `setupSounds` |
 
 Balansı dəyişmək üçün `RULES` və `ENEMY_TYPES` rəqəmləri ilə oynayın.
 

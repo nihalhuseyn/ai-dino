@@ -3,13 +3,13 @@
 //
 // Bölmələr:
 //   1. Personaj (yaddaşdan oxumaq / yazmaq / yoxlamaq) + kolleksiya
-//   2. Oyun qaydaları və düşmən növləri (rəqəmləri dəyişib sına!)
+//   2. Oyun qaydaları, düşmən növləri, maneələr, bonuslar (rəqəmləri dəyişib sına!)
 //   3. Oyun vəziyyəti və idarəetmə (klaviatura, siçan, toxunma)
-//   4. update() — hər kadrda hərəkət, toqquşma, effektlər
+//   4. update() — hərəkət, toqquşma, BOSS, bonuslar, effektlər
 //   5. Fon (göy, buludlar, təpələr, yer, ulduzlar)
-//   6. Çəkmək: personaj, vuruş, düşmən, hissəciklər
+//   6. Çəkmək: personaj, vuruş, düşmən, maneə, boss, bonus
 //   7. Ekranlar: başlanğıc, fasilə, oyun bitdi, məlumat paneli
-//   8. Səs
+//   8. Səs (bip, ElevenLabs döyüş sözü, öz səs faylların)
 //
 // Vəziyyət (state) 4 cürdür:
 //   "title"   → başlanğıc ekranı
@@ -93,8 +93,13 @@ function clean(ch) {
   const pick = (value, list, fallback) => (list.includes(value) ? value : fallback);
   const text = (value, fallback) => String(value || fallback).slice(0, 30);
 
+  // Öz şəkli (istəyə bağlı): yalnız brauzerdə yaradılmış kiçik PNG qəbul edirik
+  const image = typeof L.image === "string" && L.image.startsWith("data:image/png;base64,") && L.image.length < 300000
+    ? L.image : null;
+
   return {
     look: {
+      image,
       name: text(L.name, d.look.name),
       bodyColor: color(L.bodyColor, d.look.bodyColor),
       accentColor: color(L.accentColor, d.look.accentColor),
@@ -173,13 +178,21 @@ function renderCollection() {
     const card = document.createElement("div");
     card.className = "card" + (entry.id === current ? " selected" : "");
 
-    // Kiçik önizləmə şəkli
-    const mini = document.createElement("canvas");
-    mini.width = 64;
-    mini.height = 64;
-    const mctx = mini.getContext("2d");
-    drawCharacter(mctx, ch.look, 32, 60, { scale: 0.75 });
-    card.appendChild(mini);
+    // Kiçik önizləmə: öz şəkli varsa <img>, yoxsa canvas-da çəkilmiş personaj
+    if (ch.look.image) {
+      const img = document.createElement("img");
+      img.className = "card-img";
+      img.src = ch.look.image;
+      img.alt = "";
+      card.appendChild(img);
+    } else {
+      const mini = document.createElement("canvas");
+      mini.width = 64;
+      mini.height = 64;
+      const mctx = mini.getContext("2d");
+      drawCharacter(mctx, ch.look, 32, 60, { scale: 0.75 });
+      card.appendChild(mini);
+    }
 
     // Ad: textContent ilə (AI-dan gəlir, ona görə innerHTML istifadə etmirik)
     const name = document.createElement("div");
@@ -202,6 +215,108 @@ function renderCollection() {
     }
     box.appendChild(card);
   }
+
+  // "+" kartı: kompüterdən şəkil ilə personaj əlavə etmək (internet lazım deyil)
+  const add = document.createElement("button");
+  add.className = "card add-card";
+  add.innerHTML = '<span class="plus">+</span><span class="card-name">Add from picture</span>';
+  add.onclick = openManualForm;
+  box.appendChild(add);
+}
+
+// ---------- Öz şəklinlə personaj: tamamilə oflayn ----------
+// Şəkil kompüterdən brauzerə oxunur, kiçildilir (maks. 96 piksel) və PNG kimi yaddaşda saxlanır.
+// Heç bir serverə və ya API-yə göndərilmir.
+
+let manualImage = null; // hazırlanmış şəkil: { src, width, height }
+
+function openManualForm() {
+  const form = document.getElementById("manualForm");
+  if (!form) return;
+  form.hidden = false;
+  form.scrollIntoView({ behavior: "smooth", block: "center" });
+}
+
+function closeManualForm() {
+  const form = document.getElementById("manualForm");
+  if (!form) return;
+  form.hidden = true;
+  manualImage = null;
+  document.getElementById("manualImage").value = "";
+  document.getElementById("manualName").value = "";
+  document.getElementById("manualPreview").hidden = true;
+  document.getElementById("manualStatus").textContent = "";
+}
+
+// Şəkli oxuyub kiçildir. Nəticə: kiçik PNG (data URL) + oyundakı ölçüsü
+function prepareImage(file) {
+  return new Promise((resolve, reject) => {
+    if (!file || !file.type.startsWith("image/")) return reject(new Error("Please choose an image file."));
+    if (file.size > 8 * 1024 * 1024) return reject(new Error("This image is too large (max 8 MB)."));
+
+    const reader = new FileReader();
+    reader.onerror = () => reject(new Error("Could not read the file."));
+    reader.onload = () => {
+      const img = new Image();
+      img.onerror = () => reject(new Error("This image format is not supported."));
+      img.onload = () => {
+        const max = 96;
+        const k = Math.min(1, max / Math.max(img.width, img.height));
+        const c = document.createElement("canvas");
+        c.width = Math.max(1, Math.round(img.width * k));
+        c.height = Math.max(1, Math.round(img.height * k));
+        c.getContext("2d").drawImage(img, 0, 0, c.width, c.height);
+
+        // Oyundakı ölçü: hündürlük 44, en şəklin nisbətinə görə (20–40 arası)
+        const height = 44;
+        const width = Math.min(40, Math.max(20, Math.round(height * (c.width / c.height))));
+        resolve({ src: c.toDataURL("image/png"), width, height });
+      };
+      img.src = reader.result;
+    };
+    reader.readAsDataURL(file);
+  });
+}
+
+function setupManualForm() {
+  const fileInput = document.getElementById("manualImage");
+  if (!fileInput) return;
+  const status = document.getElementById("manualStatus");
+  const preview = document.getElementById("manualPreview");
+
+  fileInput.onchange = async () => {
+    status.textContent = "";
+    try {
+      manualImage = await prepareImage(fileInput.files[0]);
+      preview.src = manualImage.src;
+      preview.hidden = false;
+    } catch (err) {
+      manualImage = null;
+      preview.hidden = true;
+      status.textContent = err.message;
+    }
+  };
+
+  document.getElementById("manualCancel").onclick = closeManualForm;
+
+  document.getElementById("manualSave").onclick = () => {
+    const name = document.getElementById("manualName").value.trim();
+    if (!manualImage) { status.textContent = "Choose a picture first."; return; }
+    if (!name) { status.textContent = "Give your character a name."; return; }
+
+    const shape = document.getElementById("manualShape").value;
+    const color = document.getElementById("manualColor").value;
+    const shapeNames = { circle: "Orb", diamond: "Crystal", zigzag: "Bolt", star: "Star" };
+
+    saveCharacter({
+      look: { name, image: manualImage.src, width: manualImage.width, height: manualImage.height, topper: "none" },
+      attack: { name: shapeNames[shape] || "Shot", color, color2: "#FFFFFF", shape, size: 8, speed: 10 },
+      voice: null,
+      battleCry: "",
+    });
+    closeManualForm();
+    showMessage(`${name} is ready!`);
+  };
 }
 
 
@@ -209,7 +324,7 @@ function renderCollection() {
 // Bu rəqəmləri dəyiş, səhifəni yenilə və nə dəyişdiyinə bax.
 
 const RULES = {
-  levelEvery: 10,      // neçə mərhələdən bir səviyyə artır
+  levelEvery: 10,      // neçə mərhələdən bir səviyyə artır (hər səviyyənin sonunda BOSS çıxır)
   baseDamage: 1,       // başlanğıc zərbə gücü
   damagePerLevel: 1,   // hər səviyyədə zərbə nə qədər artır
   baseRange: 150,      // başlanğıc vuruş məsafəsi (piksel)
@@ -224,9 +339,15 @@ const RULES = {
   spawnMin: 45,        // fasilə bundan qısa olmur
   minEnemyGap: 220,    // iki düşmən arasında minimum məsafə (piksel) — ədalət üçün
   comboWindow: 90,     // kombo üçün iki öldürmə arasındakı maksimum vaxt (kadr, ~1.5 s)
+  obstacleFrom: 3,     // maneələr bu mərhələdən sonra çıxır
+  hardStage: 50,       // bu mərhələdən sonra "tullan və vur" çətinliyi başlayır
+  lifeEvery: 100,      // hər neçə mərhələdə boss əlavə can buraxır
+  powerUpChance: 0.1,  // düşmən öləndə bonus düşmə ehtimalı (10%)
+  invincibleFrames: 90 // can itirəndən sonra neçə kadr toxunulmaz qalır (~1.5 s)
 };
 
 // Düşmən növləri. weight = nə qədər tez-tez çıxır.
+// guard: qalxanlıdır — yerdən atılan güllə sekir, yalnız HAVADA ikən atılan güllə dəyir.
 const ENEMY_TYPES = {
   walker: { w: 24, h: 28, speedMul: 1.0, color: "#A32D2D", minLevel: 1, minStage: 0, weight: 5,
             hp: (stage, lvl) => 1 + Math.floor(stage / 8) },
@@ -236,13 +357,34 @@ const ENEMY_TYPES = {
             hp: (stage, lvl) => 3 + lvl },
   flyer:  { w: 24, h: 18, speedMul: 1.0, color: "#0F6E56", minLevel: 1, minStage: 5, weight: 2,
             hp: () => 1, flying: true },
+  guard:  { w: 26, h: 44, speedMul: 0.8, color: "#444441", minLevel: 1, minStage: 50, weight: 3,
+            hp: (stage, lvl) => 2 * (1 + Math.floor((lvl - 1) / 2)), shielded: true },
+};
+
+// Maneələr: vurmaq olmur, yalnız üstündən tullanmaq
+const OBSTACLE_TYPES = {
+  cactus: { w: 18, h: 36 },
+  router: { w: 30, h: 24 }, // sınıq Wi-Fi router :)
+};
+
+// Bonuslar (power-up)
+const POWERUPS = {
+  shield: { color: "#378ADD", label: "SHIELD" },        // bir zərbəyə dözür
+  double: { color: "#EF9F27", label: "DOUBLE SHOT" },   // 5 saniyə ikiqat atəş
+  slow:   { color: "#7F77DD", label: "SLOW MOTION" },   // 3 saniyə hər şey yavaşlayır
+  life:   { color: "#E24B4A", label: "EXTRA LIFE" },    // yalnız bossdan düşür
 };
 
 // Səviyyə, zərbə və məsafə "mərhələ" sayından hesablanır
 function level() { return 1 + Math.floor(stage / RULES.levelEvery); }
 function damage() { return RULES.baseDamage + (level() - 1) * RULES.damagePerLevel; }
 function range() { return RULES.baseRange + (level() - 1) * RULES.rangePerLevel; }
-function enemySpeed() { return RULES.baseSpeed + (level() - 1) * RULES.speedPerLevel; }
+function enemySpeed() {
+  const hard = stage >= RULES.hardStage ? 0.5 : 0; // 50-ci mərhələdən sonra bir az da sürətli
+  return RULES.baseSpeed + (level() - 1) * RULES.speedPerLevel + hard;
+}
+function timeScale() { return slowTimer > 0 ? 0.5 : 1; } // "slow motion" bonusu
+function isBossStage() { return stage % RULES.levelEvery === RULES.levelEvery - 1; } // 9, 19, 29...
 
 
 // ===================== 3. VƏZİYYƏT VƏ İDARƏETMƏ =====================
@@ -255,11 +397,13 @@ const GROUND = H - 40; // yerin hündürlüyü
 
 let state = "title";
 let frame = 0;          // ümumi kadr sayğacı (animasiyalar üçün)
-let player, enemies, shots, particles, floaters;
+let player, enemies, shots, particles, floaters, obstacles, powerups, bossShots, boss;
 let stage = 0, kills = 0, combo = 0, bestCombo = 0, lastKillFrame = -999, comboTimer = 0;
-let spawnTimer = 0, cooldown = 0, message = "", messageTimer = 0;
+let spawnTimer = 0, obstacleTimer = 0, cooldown = 0, message = "", messageTimer = 0;
 let shake = 0, levelFlash = 0, bigText = "", bigTextTimer = 0;
 let deathFrame = 0, newRecord = false, muted = false;
+let lives = 1, invincible = 0, shieldOn = false, doubleTimer = 0, slowTimer = 0;
+let shownGuardHint = false;
 let best = Number(storageGet("aiDinoBest")) || 0;
 
 const isTouch = window.matchMedia("(pointer: coarse)").matches || "ontouchstart" in window;
@@ -267,13 +411,12 @@ const isTouch = window.matchMedia("(pointer: coarse)").matches || "ontouchstart"
 function startGame() {
   // player: x, y (ayaqların yeri), vy (şaquli sürət) + animasiya sayğacları
   player = { x: 90, y: GROUND, vy: 0, landTimer: 0, attackTimer: 0, blinkTimer: 120, deathAnim: 0 };
-  enemies = [];
-  shots = [];
-  particles = [];
-  floaters = [];
+  enemies = []; shots = []; particles = []; floaters = [];
+  obstacles = []; powerups = []; bossShots = []; boss = null;
   stage = 0; kills = 0; combo = 0; bestCombo = 0; comboTimer = 0; lastKillFrame = -999;
-  spawnTimer = 60; cooldown = 0;
+  spawnTimer = 60; obstacleTimer = 200; cooldown = 0;
   shake = 0; levelFlash = 0; bigTextTimer = 0; newRecord = false;
+  lives = 1; invincible = 0; shieldOn = false; doubleTimer = 0; slowTimer = 0; shownGuardHint = false;
   state = "playing";
   showMessage("Go!");
 }
@@ -281,6 +424,11 @@ function startGame() {
 function showMessage(text) {
   message = text;
   messageTimer = 90; // ~1.5 saniyə görünür
+}
+
+function showBigText(text, frames = 60) {
+  bigText = text;
+  bigTextTimer = frames;
 }
 
 // Space / toxunma / klik: vəziyyətə görə müxtəlif iş görür
@@ -294,7 +442,7 @@ function jump() {
   if (state !== "playing") return;
   if (player.y >= GROUND) {          // yalnız yerdə olanda tullana bilər
     player.vy = -RULES.jumpPower;
-    beep(660, 0.1);
+    playJumpSound();
   }
 }
 
@@ -303,7 +451,12 @@ function shoot() {
   cooldown = RULES.shootCooldown;
   player.attackTimer = 6;
   const startX = player.x + character.look.width / 2;
-  shots.push({ x: startX, y: player.y - character.look.height / 2, startX });
+  const y = player.y - character.look.height / 2;
+  const fromAir = player.y < GROUND - 4; // havadan atılan güllə qalxanı keçir
+  // Havadan atılan güllə yavaş-yavaş aşağı enir ("dalış")
+  const vy = fromAir ? Math.min(3, Math.max(0, (GROUND - 30 - y) / 45)) : 0;
+  shots.push({ x: startX, y, vy, startX, fromAir });
+  if (doubleTimer > 0) shots.push({ x: startX, y: y - 12, vy, startX, fromAir }); // ikiqat atəş
   playAttackSound();
 }
 
@@ -324,12 +477,39 @@ function passStage() {
   stage++;
   if (level() > oldLevel) {
     showMessage(`Level ${level()}! Damage and range increased`);
-    bigText = `LEVEL ${level()}!`;
-    bigTextTimer = 60;
+    showBigText(`LEVEL ${level()}!`);
     levelFlash = 1;
     beep(880, 0.3);
     playVoice(); // səviyyə artanda personaj döyüş sözünü deyir
   }
+  if (stage === RULES.hardStage) {
+    showBigText("HARD MODE!", 90);
+    showMessage("Shielded enemies: jump and shoot!");
+  }
+}
+
+// Oyunçu zərbə aldı: qalxan → can → oyun bitdi
+function hurtPlayer() {
+  if (invincible > 0) return;
+  if (shieldOn) {
+    shieldOn = false;
+    invincible = 60;
+    spawnParticles(player.x, player.y - 20, POWERUPS.shield.color, 16, 4, 4);
+    shake = Math.max(shake, 6);
+    beep(500, 0.15);
+    showMessage("Shield broke!");
+    return;
+  }
+  if (lives > 1) {
+    lives--;
+    invincible = RULES.invincibleFrames;
+    spawnParticles(player.x, player.y - 20, "#E24B4A", 16, 4, 4);
+    shake = Math.max(shake, 10);
+    beep(150, 0.3);
+    showMessage(`Life lost! ${lives} left`);
+    return;
+  }
+  endGame();
 }
 
 function endGame() {
@@ -393,27 +573,59 @@ function pickEnemyType() {
   return "walker";
 }
 
-function spawnEnemy() {
-  // Ədalət: son düşmən hələ çox yaxındırsa, gözlə
-  const last = enemies[enemies.length - 1];
-  if (last && last.x > W + 20 - RULES.minEnemyGap) return false;
+function makeEnemy(type, x) {
+  const hp = ENEMY_TYPES[type].hp(stage, level());
+  return { type, x, hp, maxHp: hp, flash: 0, phase: Math.random() * 6 };
+}
 
-  const type = pickEnemyType();
-  const t = ENEMY_TYPES[type];
-  const hp = t.hp(stage, level());
-  enemies.push({ type, x: W + 30, hp, maxHp: hp, flash: 0, phase: Math.random() * 6 });
+// Sağ kənarda yer varmı? (düşmənlər və maneələr bir-birinə çox yaxın çıxmasın)
+function rightEdgeFree(gap) {
+  const all = [...enemies, ...obstacles];
+  return all.every((o) => o.x < W + 30 - gap);
+}
+
+function spawnEnemy() {
+  if (!rightEdgeFree(RULES.minEnemyGap)) return false;
+  enemies.push(makeEnemy(pickEnemyType(), W + 30));
+  return true;
+}
+
+function spawnObstacle() {
+  if (!rightEdgeFree(160)) return false;
+  const kind = Math.random() < 0.5 ? "cactus" : "router";
+  obstacles.push({ kind, x: W + 30 });
+
+  // 50-ci mərhələdən sonra: maneənin arxasından alçaqdan uçan düşmən.
+  // Maneənin üstündən tullananda onu HAVADA vurmalısan, yoxsa ona çırpılırsan.
+  if (stage >= RULES.hardStage && Math.random() < 0.45) {
+    const f = makeEnemy("flyer", W + 30 + 150);
+    f.low = true; // bir az daha alçaqdan uçur
+    enemies.push(f);
+  }
   return true;
 }
 
 function enemyY(e) {
   // düşmənin ayaqlarının yeri; uçanlar yuxarı-aşağı yellənir
-  if (ENEMY_TYPES[e.type].flying) return GROUND - 60 + Math.sin(frame * 0.08 + e.phase) * 10;
+  if (ENEMY_TYPES[e.type].flying) {
+    const base = e.low ? GROUND - 52 : GROUND - 60;
+    return base + Math.sin(frame * 0.08 + e.phase) * (e.low ? 4 : 10);
+  }
   return GROUND;
+}
+
+// Oyunçunun düzbucaqlısı ilə başqa düzbucaqlı üst-üstə düşürmü? (bir az bağışlayan)
+function touchesPlayer(cx, bottom, w, h) {
+  const pw = character.look.width, ph = character.look.height;
+  const overlapX = Math.abs(cx - player.x) < pw / 2 + w / 2 - 4;
+  const overlapY = player.y > bottom - h + 4 && player.y - ph < bottom;
+  return overlapX && overlapY;
 }
 
 function update() {
   frame++;
-  const speed = enemySpeed();
+  const ts = timeScale();
+  const speed = enemySpeed() * ts;
   scrollWorld(speed);
 
   // --- Oyunçu: cazibə onu aşağı çəkir, yerdən aşağı düşə bilməz ---
@@ -432,25 +644,60 @@ function update() {
   if (player.landTimer > 0) player.landTimer--;
   if (player.attackTimer > 0) player.attackTimer--;
   if (--player.blinkTimer < -6) player.blinkTimer = 120 + Math.random() * 120; // göz qırpma
+  if (invincible > 0) invincible--;
+  if (doubleTimer > 0) doubleTimer--;
+  if (slowTimer > 0) slowTimer--;
 
-  // --- Yeni düşmən ---
-  spawnTimer--;
-  if (spawnTimer <= 0) {
-    if (spawnEnemy()) {
-      const base = Math.max(RULES.spawnMin, RULES.spawnBase - (level() - 1) * RULES.spawnPerLevel);
-      spawnTimer = base + Math.random() * 50;
-    } else {
-      spawnTimer = 10; // yer yoxdursa, bir az sonra yenidən yoxla
+  // --- Boss mərhələsi (9, 19, 29...): adi düşmənlər dayanır, ekran boşalanda boss gəlir ---
+  if (isBossStage()) {
+    if (!boss && enemies.length === 0 && obstacles.length === 0) spawnBoss();
+  } else {
+    // --- Yeni düşmən ---
+    spawnTimer -= ts;
+    if (spawnTimer <= 0) {
+      if (spawnEnemy()) {
+        const base = Math.max(RULES.spawnMin, RULES.spawnBase - (level() - 1) * RULES.spawnPerLevel);
+        spawnTimer = base + Math.random() * 50;
+      } else {
+        spawnTimer = 10; // yer yoxdursa, bir az sonra yenidən yoxla
+      }
+    }
+    // --- Yeni maneə ---
+    if (stage >= RULES.obstacleFrom) {
+      obstacleTimer -= ts;
+      if (obstacleTimer <= 0) {
+        obstacleTimer = spawnObstacle() ? Math.max(110, 260 - level() * 15) + Math.random() * 120 : 15;
+      }
     }
   }
 
-  // --- Vuruşlar irəli uçur; məsafəni keçəndə yox olur ---
-  for (const s of shots) s.x += character.attack.speed;
-  shots = shots.filter((s) => !s.hit && s.x - s.startX < range());
+  updateShots();
+  updateEnemies(speed);
+  if (state !== "playing") return;
+  updateObstacles(speed);
+  if (state !== "playing") return;
+  updateBoss(ts);
+  if (state !== "playing") return;
+  updatePowerups(speed);
 
-  const pw = character.look.width;
-  const ph = character.look.height;
+  if (comboTimer > 0) comboTimer--;
+  updateEffects();
+}
 
+function updateShots() {
+  for (const s of shots) {
+    s.x += character.attack.speed;
+    s.y += s.vy;
+    // Məsafənin sonuna çatdı: "puf" edib yox olur
+    if (!s.hit && s.x - s.startX >= range()) {
+      s.hit = true;
+      spawnParticles(s.x, s.y, character.attack.color, 4, 1.2, 2);
+    }
+  }
+  shots = shots.filter((s) => !s.hit);
+}
+
+function updateEnemies(speed) {
   for (const e of enemies) {
     const t = ENEMY_TYPES[e.type];
     e.x -= speed * t.speedMul;
@@ -459,39 +706,177 @@ function update() {
 
     // Vuruş düşmənə dəydimi?
     for (const s of shots) {
-      if (!s.hit && Math.abs(s.x - e.x) < t.w / 2 + 4 && s.y > ey - t.h - 4 && s.y < ey + 4) {
-        s.hit = true;
-        e.hp -= damage();
-        e.flash = 4;
-        spawnParticles(s.x, s.y, character.attack.color, 5, 3, 3);
-        beep(200, 0.05);
+      if (s.hit || Math.abs(s.x - e.x) >= t.w / 2 + 4 || s.y <= ey - t.h - 4 || s.y >= ey + 4) continue;
+      s.hit = true;
+      if (t.shielded && !s.fromAir) {
+        // Qalxan: yerdən atılan güllə sekir
+        spawnParticles(s.x, s.y, "#D3D1C7", 6, 3, 2);
+        beep(1200, 0.04);
+        if (!shownGuardHint) { shownGuardHint = true; showMessage("Shield! Jump and shoot from the air"); }
+        continue;
       }
+      e.hp -= damage();
+      e.flash = 4;
+      spawnParticles(s.x, s.y, character.attack.color, 5, 3, 3);
+      beep(200, 0.05);
     }
 
-    // Düşmən oyunçuya dəydimi? (iki düzbucaqlı üst-üstə düşürmü; bir az bağışlayan)
-    const overlapX = Math.abs(e.x - player.x) < pw / 2 + t.w / 2 - 4;
-    const overlapY = player.y > ey - t.h + 4 && player.y - ph < ey;
-    if (overlapX && overlapY) {
-      endGame();
-      return;
+    if (touchesPlayer(e.x, ey, t.w, t.h)) {
+      hurtPlayer();
+      if (state !== "playing") return;
     }
   }
 
   // --- Ölən və ya ekrandan çıxan düşmənlər = mərhələ keçildi ---
+  // Boss mərhələsində qalan düşmənlər mərhələ saymır (yoxsa boss atlanardı)
   for (const e of enemies) {
     if (e.hp <= 0) {
       e.done = true;
       onEnemyKilled(e);
-      passStage();
+      if (!isBossStage()) passStage();
     } else if (e.x < -40) {
       e.done = true;
-      passStage();
+      if (!isBossStage()) passStage();
     }
   }
   enemies = enemies.filter((e) => !e.done);
+}
 
-  if (comboTimer > 0) comboTimer--;
-  updateEffects();
+function updateObstacles(speed) {
+  for (const o of obstacles) {
+    const t = OBSTACLE_TYPES[o.kind];
+    o.x -= speed;
+    // Güllə maneəni keçə bilmir
+    for (const s of shots) {
+      if (!s.hit && Math.abs(s.x - o.x) < t.w / 2 + 4 && s.y > GROUND - t.h - 4) {
+        s.hit = true;
+        spawnParticles(s.x, s.y, "#B4B2A9", 5, 2.5, 2);
+        beep(1000, 0.03);
+      }
+    }
+    if (touchesPlayer(o.x, GROUND, t.w, t.h)) {
+      hurtPlayer();
+      if (state !== "playing") return;
+    }
+  }
+  obstacles = obstacles.filter((o) => o.x > -40);
+}
+
+// ---------- BOSS ----------
+
+function spawnBoss() {
+  const lvl = level();
+  const hitsNeeded = 6 + lvl * 2;             // neçə dəfə vurmaq lazımdır
+  const hp = hitsNeeded * damage();
+  // Boss vuruş məsafəsinin sərhədində dayanır: güllə ona çatır, amma çox yaxın deyil
+  const reach = player.x + character.look.width / 2 + range() + 20;
+  boss = { x: W + 70, targetX: Math.min(W - 110, reach), w: 56, h: 64, hp, maxHp: hp, flash: 0, fireTimer: 90, phase: 0 };
+  showBigText("BOSS!", 70);
+  showMessage(lvl >= 3 ? "Jump over low shots, stay down for high shots!" : "Jump over its shots!");
+  beep(220, 0.4);
+}
+
+function bossY() { return GROUND - 6 + Math.sin(frame * 0.05) * 6; } // yerin üstündə yellənir
+
+function updateBoss(ts) {
+  if (boss) {
+    if (boss.x > boss.targetX) boss.x = Math.max(boss.targetX, boss.x - 6); // içəri girir
+    if (boss.flash > 0) boss.flash--;
+    const by = bossY();
+
+    // Atəş
+    const lvl = level();
+    boss.fireTimer -= ts;
+    if (boss.fireTimer <= 0 && boss.x <= boss.targetX + 1) {
+      const high = lvl >= 3 && Math.random() < 0.35;  // 3-cü səviyyədən: yuxarı mərmilər (tullanma!)
+      fireBossShot(high);
+      if (lvl >= 5 && !high && Math.random() < 0.5) setTimeout(() => boss && fireBossShot(false), 380); // cüt atəş
+      boss.fireTimer = Math.max(42, 100 - lvl * 7) + Math.random() * 30;
+    }
+
+    // Oyunçunun gülləsi bossa dəydimi?
+    for (const s of shots) {
+      if (!s.hit && Math.abs(s.x - boss.x) < boss.w / 2 + 4 && s.y > by - boss.h - 4 && s.y < by + 4) {
+        s.hit = true;
+        boss.hp -= damage();
+        boss.flash = 4;
+        spawnParticles(s.x, s.y, character.attack.color, 5, 3, 3);
+        beep(180, 0.05);
+      }
+    }
+    if (boss.hp <= 0) defeatBoss();
+  }
+
+  // Boss mərmiləri
+  for (const b of bossShots) {
+    b.x += b.vx * ts;
+    if (touchesPlayer(b.x, b.y + b.r, b.r * 2, b.r * 2)) {
+      b.done = true;
+      hurtPlayer();
+      if (state !== "playing") return;
+    }
+  }
+  bossShots = bossShots.filter((b) => !b.done && b.x > -20);
+}
+
+function fireBossShot(high) {
+  if (!boss) return;
+  const speed = 3.6 + level() * 0.5; // 1-ci səviyyədə yavaş, sonra sürətlənir
+  // alçaq mərmi: üstündən tullan. Yüksək mərmi: tullansan dəyir, yerdə qal.
+  const y = high ? GROUND - 70 : GROUND - 12;
+  bossShots.push({ x: boss.x - boss.w / 2, y, vx: -speed, r: 8, high });
+  beep(high ? 520 : 260, 0.06);
+}
+
+function defeatBoss() {
+  const bx = boss.x, by = bossY();
+  spawnParticles(bx, by - 30, "#993556", 40, 6, 5);
+  spawnParticles(bx, by - 30, "#FAC775", 25, 5, 4);
+  floaters.push({ x: bx, y: by - boss.h - 10, text: "BOSS DEFEATED!", life: 60 });
+  shake = 14;
+  kills++;
+  boss = null;
+  bossShots = [];
+  passStage(); // səviyyə artır
+
+  // Hər 100 mərhələdə (10, 20, 30... səviyyəyə keçəndə) boss əlavə can buraxır
+  if (stage % RULES.lifeEvery === 0) {
+    powerups.push({ kind: "life", x: bx, y: by - 40, vy: -3 });
+    showMessage("The boss dropped an EXTRA LIFE! Grab it!");
+  }
+}
+
+// ---------- Bonuslar ----------
+
+function maybeDropPowerup(x, y) {
+  if (powerups.length > 0 || Math.random() > RULES.powerUpChance) return;
+  const kinds = ["shield", "double", "slow"];
+  powerups.push({ kind: kinds[Math.floor(Math.random() * kinds.length)], x, y, vy: -3 });
+}
+
+function updatePowerups(speed) {
+  for (const p of powerups) {
+    p.x -= speed;
+    p.vy += 0.3;
+    p.y = Math.min(GROUND - 12, p.y + p.vy); // yerə düşür
+    if (touchesPlayer(p.x, p.y + 10, 20, 20)) {
+      p.done = true;
+      collectPowerup(p);
+    }
+  }
+  powerups = powerups.filter((p) => !p.done && p.x > -30);
+}
+
+function collectPowerup(p) {
+  const info = POWERUPS[p.kind];
+  if (p.kind === "shield") shieldOn = true;
+  if (p.kind === "double") doubleTimer = 300;
+  if (p.kind === "slow") slowTimer = 180;
+  if (p.kind === "life") lives++;
+  spawnParticles(p.x, p.y, info.color, 14, 3, 3);
+  floaters.push({ x: p.x, y: p.y - 16, text: info.label, life: 50 });
+  beep(700, 0.08);
+  setTimeout(() => beep(1000, 0.1), 90);
 }
 
 function onEnemyKilled(e) {
@@ -501,6 +886,7 @@ function onEnemyKilled(e) {
   spawnParticles(e.x, ey - t.h / 2, t.color, 14, 4, 4);
   floaters.push({ x: e.x, y: ey - t.h - 6, text: "+1", life: 40 });
   shake = Math.max(shake, 4);
+  maybeDropPowerup(e.x, ey - t.h / 2);
 
   // Kombo: qısa müddətdə ardıcıl öldürmələr
   combo = frame - lastKillFrame < RULES.comboWindow ? combo + 1 : 1;
@@ -583,7 +969,7 @@ function drawBackground() {
     frame++;
     scrollWorld(1.5); // başlanğıc ekranında dünya yavaş hərəkət edir
   }
-  if (player) updateColors();
+  updateColors();
 
   // Göy
   ctx.fillStyle = rgb(colors.sky);
@@ -640,7 +1026,18 @@ function drawCloud(x, y, s) {
 }
 
 
-// ===================== 6. ÇƏKMƏK: personaj, vuruş, düşmən =====================
+// ===================== 6. ÇƏKMƏK: personaj, vuruş, düşmən, boss =====================
+
+// Şəkilləri bir dəfə yükləyib yadda saxlayırıq (hər kadrda yenidən yaratmamaq üçün)
+const imageCache = new Map();
+function getImage(src) {
+  if (!imageCache.has(src)) {
+    const img = new Image();
+    img.src = src;
+    imageCache.set(src, img);
+  }
+  return imageCache.get(src);
+}
 
 // Personajı çəkir. (x, y) = ayaqların ortası. opts: scale, sx/sy (əzilmə), lean, legs, blink, dead
 // c = hansı canvas-a çəkmək (əsas oyun və ya kolleksiya önizləməsi)
@@ -656,6 +1053,27 @@ function drawCharacter(c, L, x, y, opts = {}) {
 
   const left = -w / 2;
   const top = -h - legH;
+
+  // Öz şəkli olan personaj: şəkli çəkirik (animasiyalar — uzanma, əyilmə, aşma — yenə işləyir)
+  if (L.image) {
+    const img = getImage(L.image);
+    if (img.complete && img.naturalWidth) {
+      c.drawImage(img, left, -h, w, h);
+    } else {
+      c.fillStyle = "#888780"; // şəkil hələ yüklənməyibsə, boz qutu
+      c.fillRect(left, -h, w, h);
+    }
+    if (opts.dead) { // ölüm: şəklin üstündə "x"
+      c.strokeStyle = "#E24B4A";
+      c.lineWidth = 3;
+      c.beginPath();
+      c.moveTo(left + 4, -h + 4); c.lineTo(left + w - 4, -4);
+      c.moveTo(left + w - 4, -h + 4); c.lineTo(left + 4, -4);
+      c.stroke();
+    }
+    c.restore();
+    return;
+  }
 
   // Ayaqlar (qaçarkən növbə ilə)
   c.fillStyle = L.accentColor;
@@ -742,7 +1160,19 @@ function drawPlayer() {
     opts.blink = player.blinkTimer < 0;
   }
 
+  // Can itirəndən sonra toxunulmazlıq: personaj yanıb-sönür
+  if (state === "playing" && invincible > 0 && Math.floor(invincible / 5) % 2 === 0) return;
+
   drawCharacter(ctx, L, player.x, player.y - (opts.bob || 0), opts);
+
+  // Qalxan: personajın ətrafında mavi dairə
+  if (shieldOn && state !== "over") {
+    ctx.strokeStyle = `rgba(55, 138, 221, ${0.6 + Math.sin(frame * 0.2) * 0.25})`;
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.arc(player.x, player.y - L.height / 2 - 2, Math.max(L.width, L.height) / 2 + 10, 0, Math.PI * 2);
+    ctx.stroke();
+  }
 
   // Vuruş anında ağızda kiçik parıltı
   if (player.attackTimer > 3) {
@@ -755,7 +1185,11 @@ function drawPlayer() {
 
 function drawShot(s) {
   const A = character.attack;
-  const r = A.size;
+  // Məsafə: güllə məsafənin son 30%-ində solur və kiçilir
+  const travelled = (s.x - s.startX) / range();
+  const fade = travelled < 0.7 ? 1 : Math.max(0.15, 1 - (travelled - 0.7) / 0.3);
+  const r = A.size * (0.6 + 0.4 * fade);
+  ctx.globalAlpha = fade;
   ctx.fillStyle = A.color;
   ctx.strokeStyle = A.color;
   ctx.beginPath();
@@ -784,6 +1218,7 @@ function drawShot(s) {
     }
     ctx.fill();
   }
+  ctx.globalAlpha = 1;
 }
 
 function drawEnemy(e) {
@@ -820,6 +1255,12 @@ function drawEnemy(e) {
     ctx.fillRect(left + t.w + 3, top + 5, 8, 2);
     ctx.fillRect(left + t.w + 5, top + 12, 6, 2);
   }
+  if (t.shielded) { // qabaqda böyük qalxan
+    ctx.fillStyle = "#B4B2A9";
+    ctx.fillRect(left - 6, top + 12, 7, t.h - 12);
+    ctx.fillStyle = "#5F5E5A";
+    ctx.fillRect(left - 4, top + 18, 3, t.h - 24);
+  }
 
   // Can zolağı (canı 1-dən çox olanlar üçün)
   if (e.maxHp > 1) {
@@ -827,6 +1268,107 @@ function drawEnemy(e) {
     ctx.fillRect(left, top - 8, t.w, 4);
     ctx.fillStyle = "#97C459";
     ctx.fillRect(left, top - 8, t.w * Math.max(0, e.hp) / e.maxHp, 4);
+  }
+}
+
+function drawObstacle(o) {
+  const t = OBSTACLE_TYPES[o.kind];
+  const left = o.x - t.w / 2, top = GROUND - t.h;
+  if (o.kind === "cactus") {
+    ctx.fillStyle = "#639922";
+    ctx.fillRect(left + 5, top, 8, t.h);              // gövdə
+    ctx.fillRect(left, top + 12, 5, 4);               // sol qol
+    ctx.fillRect(left, top + 6, 4, 10);
+    ctx.fillRect(left + 13, top + 18, 5, 4);          // sağ qol
+    ctx.fillRect(left + 14, top + 10, 4, 12);
+  } else {
+    // Sınıq Wi-Fi router: qutu, antenalar, qırmızı "x"
+    ctx.fillStyle = "#D3D1C7";                      // açıq boz: gecə də görünür
+    ctx.fillRect(left, top + 8, t.w, t.h - 8);
+    ctx.fillStyle = "#888780";
+    ctx.fillRect(left + 4, top, 3, 9);
+    ctx.fillRect(left + t.w - 7, top - 2, 3, 11);
+    ctx.fillRect(left, top + t.h - 4, t.w, 4);
+    ctx.fillStyle = "#97C459";
+    ctx.fillRect(left + 5, top + 18, 3, 3);
+    ctx.strokeStyle = "#E24B4A";
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(left + 12, top + 11); ctx.lineTo(left + 20, top + 19);
+    ctx.moveTo(left + 20, top + 11); ctx.lineTo(left + 12, top + 19);
+    ctx.stroke();
+  }
+}
+
+function drawBoss() {
+  if (!boss) return;
+  const by = bossY();
+  const left = boss.x - boss.w / 2, top = by - boss.h;
+  ctx.fillStyle = boss.flash > 0 ? "#ffffff" : "#72243E";
+  ctx.fillRect(left, top, boss.w, boss.h);
+  // Tac
+  ctx.fillStyle = "#EF9F27";
+  ctx.beginPath();
+  ctx.moveTo(left + 6, top); ctx.lineTo(left + 12, top - 14); ctx.lineTo(left + 20, top);
+  ctx.lineTo(left + 28, top - 18); ctx.lineTo(left + 36, top);
+  ctx.lineTo(left + 44, top - 14); ctx.lineTo(left + 50, top);
+  ctx.fill();
+  // Qəzəbli gözlər
+  ctx.fillStyle = "#ffffff";
+  ctx.fillRect(left + 8, top + 16, 12, 10);
+  ctx.fillRect(left + 28, top + 16, 12, 10);
+  ctx.fillStyle = "#E24B4A";
+  ctx.fillRect(left + 8, top + 20, 6, 6);
+  ctx.fillRect(left + 28, top + 20, 6, 6);
+  ctx.fillStyle = "#111111";
+  ctx.fillRect(left + 6, top + 12, 16, 3);
+  ctx.fillRect(left + 26, top + 12, 16, 3);
+  // Ağız
+  ctx.fillStyle = "#26215C";
+  ctx.fillRect(left + 10, top + 40, 30, 8);
+}
+
+function drawBossShots() {
+  for (const b of bossShots) {
+    ctx.fillStyle = b.high ? "#7F77DD" : "#D4537E";
+    ctx.beginPath();
+    ctx.arc(b.x, b.y, b.r, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = "rgba(255,255,255,0.6)";
+    ctx.beginPath();
+    ctx.arc(b.x - 2, b.y - 2, b.r / 3, 0, Math.PI * 2);
+    ctx.fill();
+  }
+}
+
+function drawHeart(x, y, s, color = "#E24B4A") {
+  ctx.fillStyle = color;
+  ctx.beginPath();
+  ctx.moveTo(x, y + s * 0.35);
+  ctx.bezierCurveTo(x, y, x - s / 2, y, x - s / 2, y + s * 0.35);
+  ctx.bezierCurveTo(x - s / 2, y + s * 0.65, x, y + s * 0.8, x, y + s);
+  ctx.bezierCurveTo(x, y + s * 0.8, x + s / 2, y + s * 0.65, x + s / 2, y + s * 0.35);
+  ctx.bezierCurveTo(x + s / 2, y, x, y, x, y + s * 0.35);
+  ctx.fill();
+}
+
+function drawPowerups() {
+  for (const p of powerups) {
+    const info = POWERUPS[p.kind];
+    const bob = Math.sin(frame * 0.15) * 2;
+    if (p.kind === "life") {
+      drawHeart(p.x, p.y - 10 + bob, 20);
+      continue;
+    }
+    ctx.fillStyle = info.color;
+    ctx.beginPath();
+    ctx.arc(p.x, p.y + bob, 10, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = "#ffffff";
+    ctx.font = "bold 11px system-ui, sans-serif";
+    ctx.textAlign = "center";
+    ctx.fillText(p.kind === "shield" ? "S" : p.kind === "double" ? "2x" : "½", p.x, p.y + bob + 4);
+    ctx.textAlign = "left";
   }
 }
 
@@ -838,7 +1380,7 @@ function drawEffects() {
   }
   ctx.globalAlpha = 1;
   for (const f of floaters) {
-    ctx.globalAlpha = f.life / 40;
+    ctx.globalAlpha = Math.min(1, f.life / 40);
     outlinedText(f.text, f.x, f.y, "bold 14px system-ui, sans-serif", "#FAC775", "center");
   }
   ctx.globalAlpha = 1;
@@ -887,33 +1429,53 @@ function drawTitleScreen() {
 }
 
 function drawHUD() {
-  outlinedText(`Stage: ${stage}   Level: ${level()}   Damage: ${damage()}   Range: ${range()}   Best: ${best}`,
+  outlinedText(`Stage: ${stage}   Level: ${level()}   Damage: ${damage()}   Best: ${best}`,
     16, 24, "bold 14px system-ui, sans-serif");
   outlinedText(character.look.name + (muted ? "  (muted)" : ""), W - 16, 24, "bold 14px system-ui, sans-serif", "#ffffff", "right");
   if (messageTimer > 0) outlinedText(message, 16, 46, "14px system-ui, sans-serif", "#FAC775");
+
+  // Ürəklər: yalnız əlavə can qazanılandan sonra görünür
+  if (lives > 1) {
+    for (let i = 0; i < lives; i++) drawHeart(W - 24 - i * 22, 34, 16);
+  }
+
+  // Aktiv bonuslar
+  const active = [];
+  if (shieldOn) active.push("SHIELD");
+  if (doubleTimer > 0) active.push(`DOUBLE ${Math.ceil(doubleTimer / 60)}s`);
+  if (slowTimer > 0) active.push(`SLOW ${Math.ceil(slowTimer / 60)}s`);
+  if (active.length) outlinedText(active.join("  ·  "), W - 16, lives > 1 ? 66 : 46, "bold 12px system-ui, sans-serif", "#85B7EB", "right");
+
+  // Boss can zolağı
+  if (boss) {
+    const bw = 260, bx = (W - bw) / 2, byy = 36;
+    outlinedText("BOSS", W / 2, byy - 4, "bold 12px system-ui, sans-serif", "#F4C0D1", "center");
+    ctx.fillStyle = "rgba(0,0,0,0.4)";
+    ctx.fillRect(bx, byy, bw, 8);
+    ctx.fillStyle = "#D4537E";
+    ctx.fillRect(bx, byy, bw * Math.max(0, boss.hp) / boss.maxHp, 8);
+  }
 
   // Kombo: oyunçunun üstündə
   if (comboTimer > 0 && combo >= 2) {
     const size = 16 + Math.min(combo, 6) * 2;
     outlinedText(`x${combo}`, player.x, player.y - character.look.height - 22, `bold ${size}px system-ui, sans-serif`, "#F0997B", "center");
   }
-
-  // Vuruş məsafəsini göstərən qırıq xətt
-  ctx.strokeStyle = "rgba(255, 255, 255, 0.5)";
-  ctx.setLineDash([4, 4]);
-  const rx = player.x + character.look.width / 2 + range();
-  ctx.beginPath(); ctx.moveTo(rx, GROUND - 70); ctx.lineTo(rx, GROUND); ctx.stroke();
-  ctx.setLineDash([]);
 }
 
 function drawOverlays() {
+  // Yavaş hərəkət: ekranın kənarları bənövşəyi
+  if (slowTimer > 0 && state === "playing") {
+    ctx.fillStyle = "rgba(127, 119, 221, 0.12)";
+    ctx.fillRect(0, 0, W, H);
+  }
   // Səviyyə artanda ağ parıltı + böyük yazı
   if (levelFlash > 0) {
     ctx.fillStyle = `rgba(255, 255, 255, ${levelFlash * 0.6})`;
     ctx.fillRect(0, 0, W, H);
   }
   if (bigTextTimer > 0) {
-    const grow = 1 + (60 - bigTextTimer) * 0.004;
+    const grow = 1 + (60 - Math.min(60, bigTextTimer)) * 0.004;
     outlinedText(bigText, W / 2, H / 2 - 10, `bold ${Math.round(40 * grow)}px system-ui, sans-serif`, "#FAC775", "center");
   }
 
@@ -963,9 +1525,13 @@ function draw() {
     return;
   }
 
+  obstacles.forEach(drawObstacle);
+  drawBoss();
+  drawPowerups();
   drawPlayer();
   shots.forEach(drawShot);
   enemies.forEach(drawEnemy);
+  drawBossShots();
   drawEffects();
   ctx.restore();
 
@@ -980,29 +1546,34 @@ function loop() {
   draw();
   requestAnimationFrame(loop);
 }
-renderCollection();
-loop();
 
 
 // ===================== 8. SƏS =====================
 
 let audioCtx;
+function getAudioCtx() {
+  try {
+    audioCtx = audioCtx || new AudioContext();
+    if (audioCtx.state === "suspended") audioCtx.resume(); // brauzer səsi ilk klikdən sonra açır
+  } catch (e) {}
+  return audioCtx;
+}
 
 // Sadə "bip" səsi: brauzerin öz səs generatoru (internet lazım deyil)
 function beep(frequency, duration = 0.08) {
   if (muted) return;
   try {
-    audioCtx = audioCtx || new AudioContext();
-    const osc = audioCtx.createOscillator();
-    const gain = audioCtx.createGain();
+    const ac = getAudioCtx();
+    const osc = ac.createOscillator();
+    const gain = ac.createGain();
     osc.type = "square";
     osc.frequency.value = frequency;
     gain.gain.value = 0.05;
     osc.connect(gain);
-    gain.connect(audioCtx.destination);
+    gain.connect(ac.destination);
     osc.start();
-    gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + duration);
-    osc.stop(audioCtx.currentTime + duration);
+    gain.gain.exponentialRampToValueAtTime(0.001, ac.currentTime + duration);
+    osc.stop(ac.currentTime + duration);
   } catch (e) {}
 }
 
@@ -1019,8 +1590,140 @@ function playVoice() {
   return true;
 }
 
-// Vuruş səsi: hər vuruşda qısa "bip"; personaj susubsa, döyüş sözünü də deyir
+// ---------- Öz səslərin: kompüterdən/telefondan, internetsiz ----------
+// Səs faylı brauzerdə açılır, ilk 1.5 saniyəsi götürülür, kiçik WAV-a çevrilir
+// və cihazın yaddaşında saxlanır. Bütün personajlar üçün işləyir.
+
+const SOUND_SLOTS = ["attack", "jump"];
+const customSounds = {};   // slot → AudioBuffer (çalmağa hazır)
+
+function playCustom(slot) {
+  const buffer = customSounds[slot];
+  if (!buffer || muted) return false;
+  try {
+    const ac = getAudioCtx();
+    const src = ac.createBufferSource();
+    src.buffer = buffer;
+    const gain = ac.createGain();
+    gain.gain.value = 0.9;
+    src.connect(gain);
+    gain.connect(ac.destination);
+    src.start();
+    return true;
+  } catch (e) {
+    return false;
+  }
+}
+
+// Vuruş: öz səsin varsa o, yoxsa "bip"; personaj susubsa, döyüş sözünü də deyir
 function playAttackSound() {
-  beep(300, 0.12);
+  if (!playCustom("attack")) beep(300, 0.12);
   playVoice();
 }
+
+function playJumpSound() {
+  if (!playCustom("jump")) beep(660, 0.1);
+}
+
+// Səs faylını kiçik WAV-a çevirir: mono, 16 kHz, maks. 1.5 saniyə
+async function prepareSound(file) {
+  if (!file || !(file.type.startsWith("audio/") || /\.(mp3|wav|ogg|m4a|aac|webm)$/i.test(file.name))) {
+    throw new Error("Please choose an audio file (mp3, wav, ogg, m4a).");
+  }
+  if (file.size > 20 * 1024 * 1024) throw new Error("This file is too large (max 20 MB).");
+
+  const ac = getAudioCtx();
+  let decoded;
+  try {
+    decoded = await ac.decodeAudioData(await file.arrayBuffer());
+  } catch (e) {
+    throw new Error("This audio format is not supported by your browser.");
+  }
+
+  const rate = 16000;
+  const seconds = Math.min(1.5, decoded.duration);
+  const offline = new OfflineAudioContext(1, Math.max(1, Math.floor(rate * seconds)), rate);
+  const src = offline.createBufferSource();
+  src.buffer = decoded;
+  src.connect(offline.destination);
+  src.start();
+  const rendered = await offline.startRendering();
+  return encodeWav(rendered.getChannelData(0), rate);
+}
+
+// Səs nümunələrini WAV faylına (data URL) çevirir
+function encodeWav(samples, rate) {
+  const buffer = new ArrayBuffer(44 + samples.length * 2);
+  const view = new DataView(buffer);
+  const writeStr = (offset, s) => { for (let i = 0; i < s.length; i++) view.setUint8(offset + i, s.charCodeAt(i)); };
+  writeStr(0, "RIFF"); view.setUint32(4, 36 + samples.length * 2, true); writeStr(8, "WAVE");
+  writeStr(12, "fmt "); view.setUint32(16, 16, true); view.setUint16(20, 1, true); view.setUint16(22, 1, true);
+  view.setUint32(24, rate, true); view.setUint32(28, rate * 2, true); view.setUint16(32, 2, true); view.setUint16(34, 16, true);
+  writeStr(36, "data"); view.setUint32(40, samples.length * 2, true);
+  for (let i = 0; i < samples.length; i++) {
+    const v = Math.max(-1, Math.min(1, samples[i]));
+    view.setInt16(44 + i * 2, v < 0 ? v * 0x8000 : v * 0x7fff, true);
+  }
+  // base64-ə çeviririk ki, localStorage-də mətn kimi saxlanılsın
+  const bytes = new Uint8Array(buffer);
+  let binary = "";
+  for (let i = 0; i < bytes.length; i += 0x8000) binary += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000));
+  return "data:audio/wav;base64," + btoa(binary);
+}
+
+async function loadCustomSound(slot) {
+  const dataUrl = storageGet("aiDinoSound_" + slot);
+  delete customSounds[slot];
+  if (!dataUrl) return;
+  try {
+    const bytes = Uint8Array.from(atob(dataUrl.split(",")[1]), (ch) => ch.charCodeAt(0));
+    customSounds[slot] = await getAudioCtx().decodeAudioData(bytes.buffer);
+  } catch (e) {
+    console.warn("Could not load custom sound:", e);
+  }
+}
+
+function setupSounds() {
+  for (const slot of SOUND_SLOTS) {
+    const input = document.getElementById(`sound-${slot}-file`);
+    if (!input) continue;
+    const status = document.getElementById(`sound-${slot}-status`);
+    const refresh = () => {
+      const has = !!storageGet("aiDinoSound_" + slot);
+      status.textContent = has ? "Your sound" : "Default beep";
+      document.getElementById(`sound-${slot}-remove`).hidden = !has;
+    };
+
+    input.onchange = async () => {
+      status.textContent = "Loading…";
+      try {
+        const dataUrl = await prepareSound(input.files[0]);
+        storageSet("aiDinoSound_" + slot, dataUrl);
+        await loadCustomSound(slot);
+        refresh();
+        playCustom(slot);
+      } catch (err) {
+        status.textContent = err.message;
+      }
+      input.value = "";
+    };
+    document.getElementById(`sound-${slot}-test`).onclick = () => {
+      if (slot === "attack") { if (!playCustom("attack")) beep(300, 0.12); }
+      else playJumpSound();
+    };
+    document.getElementById(`sound-${slot}-remove`).onclick = () => {
+      storageRemove("aiDinoSound_" + slot);
+      delete customSounds[slot];
+      refresh();
+    };
+    loadCustomSound(slot);
+    refresh();
+  }
+}
+
+
+// ===================== BAŞLAT =====================
+renderCollection();
+setupManualForm();
+setupSounds();
+loop();
