@@ -1,0 +1,62 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>AI Dino — run as your own character</title>
+  <style>
+    body { font-family: system-ui, sans-serif; max-width: 840px; margin: 20px auto; padding: 0 16px; color: #222; }
+    h1 { font-size: 24px; margin-bottom: 4px; }
+    .sub { color: #666; margin-top: 0; }
+    .creator { border: 1px solid #ddd; border-radius: 12px; padding: 16px; margin-bottom: 16px; }
+    label { display: block; font-size: 14px; color: #555; margin-top: 10px; }
+    input, select { width: 100%; box-sizing: border-box; padding: 8px 10px; font-size: 15px; border: 1px solid #ccc; border-radius: 8px; }
+    button { padding: 8px 14px; font-size: 15px; border-radius: 8px; border: 1px solid #999; background: #fff; cursor: pointer; margin-top: 12px; margin-right: 6px; }
+    button.main { background: #222; color: #fff; border-color: #222; }
+    button:disabled { opacity: 0.5; }
+    #status { font-size: 14px; color: #555; margin-top: 10px; min-height: 20px; }
+    canvas { width: 100%; border: 1px solid #ddd; border-radius: 12px; display: block; background: #fff; }
+    .net { display: inline-block; font-size: 13px; padding: 2px 10px; border-radius: 20px; }
+    .online { background: #e3f4e0; color: #27500A; }
+    .offline { background: #fcebeb; color: #791F1F; }
+  </style>
+</head>
+<body>
+  <h1>AI Dino</h1>
+  <p class="sub">Create your character with AI. Keep playing even when the Wi-Fi is gone. <span id="net" class="net"></span></p>
+
+  <!-- PERSONAJ YARATMA: 3 mərhələ -->
+  <div class="creator">
+    <label for="lookText">1. Look — what does your character look like?</label>
+    <input id="lookText" placeholder="purple ninja cat with a red hat">
+
+    <label for="attackText">2. Attack — how does it attack?</label>
+    <input id="attackText" placeholder="green poison fireball">
+
+    <label for="soundText">3. Voice — what is your character's battle cry?</label>
+    <input id="soundText" placeholder="Attack!" maxlength="60">
+
+    <label for="voiceSelect">Character voice</label>
+    <select id="voiceSelect"><option value="">Loading voices...</option></select>
+
+    <button id="createBtn" class="main">Create character with AI</button>
+    <button id="resetBtn">Default character</button>
+    <div id="status"></div>
+  </div>
+
+  <!-- OYUN -->
+  <canvas id="game" width="800" height="260"></canvas>
+  <button id="jumpBtn">Jump (Space)</button>
+  <button id="shootBtn">Attack (X)</button>
+
+  <!-- Sıra vacibdir: əvvəl game.js (saveCharacter orada yazılıb), sonra creator.js -->
+  <script src="game.js"></script>
+  <script src="creator.js"></script>
+  <script>
+    // Service worker səhifəni yaddaşa yazır ki, internet gedəndə də açılsın
+    if ("serviceWorker" in navigator) {
+      navigator.serviceWorker.register("sw.js");
+    }
+  </script>
+</body>
+</html>

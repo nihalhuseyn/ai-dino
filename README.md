@@ -1,0 +1,131 @@
+# AI Dino — Wi-Fi gedəndə də işləyən öz personajın
+
+Google-un Wi-Fi gedəndə çıxan dino oyununu təsəvvür et, amma dinozavr əvəzinə **öz personajın** qaçır.
+Personajı 3 mərhələdə AI ilə yaradırsan: **görünüş** (Gemini), **vuruş tərzi** (Gemini), **səs**: personajın döyüş sözünü öz səsi ilə deyir (ElevenLabs, mətndən səsə).
+Personaj brauzerin yaddaşında saxlanır, ona görə oyun internetsiz də işləyir.
+Hər 10 mərhələdən bir vuruşun **zərbə gücü** və **məsafəsi** artır.
+
+---
+
+## Yol xəritəsi (bazar 11:00-a qədər)
+
+### Cümə gecəsi — qurulma
+- [ ] Node.js 20 və ya daha yeni versiyanı quraşdır → https://nodejs.org (`node -v` ilə yoxla)
+- [ ] Gemini API açarı al → https://aistudio.google.com → "Get API key"
+- [ ] ElevenLabs hesabı aç, API açarını götür. MLH səhifəsində "Log In To Claim Code" ilə kredit kodunu da al
+- [ ] DigitalOcean kreditləri üçün MLH Coach-a yaz
+- [ ] Layihəni işə sal (aşağıdakı "İşə salmaq" bölməsi) və standart personajla oyna
+- [ ] **Yat** (5–6 saat)
+
+### Şənbə səhər — AI-ı qoşmaq
+- [ ] `.env` faylına açarları yaz, personaj yaratmanı sına
+- [ ] Xəta çıxsa, terminaldakı mesajı oxu (adətən açar səhvdir və ya model adı dəyişib)
+- [ ] Müxtəlif təsvirlər sına: "buz əjdahası", "robot pinqvin"
+
+### Şənbə günorta — oyunu yaxşılaşdırmaq
+- [ ] `RULES` rəqəmləri ilə oyna (aşağıdakı "Tapşırıqlar" bölməsi)
+- [ ] Ən azı 1 yeni şey əlavə et: xal rekordu, yeni düşmən növü və ya fon
+
+### Şənbə axşam — oflayn rejim və internetə çıxmaq
+- [ ] Oflayn testi: personaj yarat → brauzerdə Wi-Fi-ı söndür (DevTools → Network → Offline) → səhifəni yenilə → oyna
+- [ ] GitHub-a yüklə (`.env` getməsin!)
+- [ ] DigitalOcean App Platform-a yerləşdir
+- [ ] GoDaddy Registry-dən domen al və DigitalOcean-a qoş
+
+### Bazar 8:00–10:30 — təqdimat
+- [ ] 1–2 dəqiqəlik video demo çək
+- [ ] Devpost təsvirini yaz (aşağıda şablon var)
+- [ ] Sponsor kateqoriyalarını seç: Gemini, ElevenLabs, DigitalOcean, GoDaddy
+- [ ] Münsif suallarına məşq et
+- [ ] **11:00-dan əvvəl təqdim et**
+
+---
+
+## İşə salmaq
+
+```bash
+cd ai-dino
+npm install                 # express-i yükləyir
+cp .env.example .env        # sonra .env-i aç və açarları yaz
+npm run dev                 # serveri işə salır
+```
+
+Brauzerdə aç: http://localhost:3000
+
+Açarlar olmasa da oyun standart personajla işləyir. Sadəcə "AI ilə yarat" düyməsi xəta verəcək.
+
+---
+
+## Kod necə işləyir
+
+```
+ [brauzer]                         [server.js]                 [AI]
+ istifadəçi 3 xananı doldurur
+        │
+ creator.js ── POST /api/look ───►  askGemini() ───────────►  Gemini
+            ── POST /api/attack ─►  askGemini() ───────────►  Gemini
+            ── POST /api/voice ──►  fetch text-to-speech ───►  ElevenLabs
+        │◄──────────── JSON / mp3 ──────┘
+ saveCharacter() → localStorage (brauzerin yaddaşı)
+        │
+ game.js personajı yaddaşdan oxuyur və çəkir  ← internet lazım deyil
+ sw.js səhifənin özünü yaddaşa yazır          ← internetsiz açılır
+```
+
+| Fayl | Nə edir |
+|---|---|
+| `server.js` | API açarlarını gizli saxlayır, Gemini və ElevenLabs-a sorğu göndərir |
+| `public/index.html` | Səhifə: 3 xana, düymələr, oyun sahəsi (canvas) |
+| `public/creator.js` | Xanaları oxuyur, serverə göndərir, nəticəni yadda saxlayır |
+| `public/game.js` | Oyunun özü: personaj, qaydalar, hərəkət, toqquşma, çəkmə, səs |
+| `public/sw.js` | Service worker: səhifəni internetsiz açmaq üçün |
+
+### Vacib anlayışlar (münsiflər soruşa bilər)
+- **Niyə server?** API açarı brauzer kodunda olsa, hər kəs görə bilər. Server onu gizlədir.
+- **Gemini nə qaytarır?** Şəkil yox, **JSON**: rənglər, forma, ölçü, sürət. Oyun personajı bu rəqəmlərlə özü çəkir. Bu üsul sürətlidir, az yer tutur və həmişə işləyir.
+- **`clean()` funksiyası nə edir?** AI bəzən səhv dəyər qaytarır (məsələn, sürət üçün rəqəm əvəzinə `"fast"` yazır). `clean()` hər dəyəri yoxlayır və səhvini standart dəyərlə əvəz edir. Oyun heç vaxt sınmır.
+- **İnternetsiz necə işləyir?** Personaj `localStorage`-də saxlanır, səhifənin faylları isə `sw.js` ilə yaddaşa yazılır.
+- **Səviyyə necə artır?** `level() = 1 + floor(mərhələ / 10)`. Zərbə və məsafə səviyyədən hesablanır.
+- **Toqquşma necə yoxlanır?** Personaj və düşmən düzbucaqlıdır. X və Y oxlarında üst-üstə düşürlərsə, toqquşma var.
+
+---
+
+## Tapşırıqlar (kodu anlamaq üçün)
+
+1. `game.js` → `RULES` → `levelEvery: 10`-u `3` et. Səviyyə daha tez artacaq.
+2. `jumpPower`-i `15` et. Nə dəyişdi?
+3. `drawEnemy()`-də `"#A32D2D"` rəngini dəyiş.
+4. **Özün yaz:** ən yüksək xal rekordu. İpucu: `localStorage.setItem("best", stage)` və oyun bitəndə müqayisə et.
+5. **Özün yaz:** səviyyə 3-dən sonra düşmənlər daha tez gəlsin. İpucu: `spawnTimer = 70 + ...` sətirinə bax.
+
+4-cü və 5-ci tapşırıqları özün yazsan, münsiflərə "bu hissəni mən yazdım" deyə bilərsən.
+
+---
+
+## DigitalOcean-a yerləşdirmək
+
+1. Kodu GitHub-a yüklə (`.gitignore` `.env`-i avtomatik gizlədir)
+2. DigitalOcean → **App Platform** → Create App → GitHub repo-nu seç
+3. Run command: `npm start`
+4. **Environment Variables** bölməsinə `GEMINI_API_KEY`, `GEMINI_MODEL`, `ELEVENLABS_API_KEY`, `ELEVENLABS_MODEL` əlavə et (Encrypt işarələ)
+5. Deploy → bir neçə dəqiqəyə `https://...ondigitalocean.app` linki hazır olur
+
+**Domen (GoDaddy Registry):** domeni al → DigitalOcean App → Settings → Domains → Add Domain → göstərdiyi DNS qeydini domen panelinə əlavə et.
+
+> Service worker yalnız `https` və ya `localhost` üzərində işləyir. DigitalOcean https verir, ona görə problem olmayacaq.
+
+---
+
+## Devpost təsviri üçün şablon
+
+**Inspiration:** Wi-Fi gedəndə hamı Chrome-un dino oyununu oynayır. Bəs dinozavr əvəzinə sənin öz yaratdığın personaj qaçsaydı?
+
+**What it does:** İstifadəçi personajı 3 mərhələdə sözlə təsvir edir: görünüş, vuruş tərzi və döyüş sözü. Gemini görünüşü və vuruş effektini yaradır, ElevenLabs isə döyüş sözünü seçilmiş səslə oxuyur. Personaj yadda saxlanır və oyun internetsiz də işləyir. Hər 10 mərhələdə vuruş güclənir.
+
+**How we built it:** HTML Canvas və JavaScript (oyun), Node.js və Express (API açarlarını qoruyan server), Gemini API (JSON çıxışı), ElevenLabs Text-to-Speech API, Service Worker və localStorage (oflayn rejim), DigitalOcean App Platform (hostinq), GoDaddy Registry domeni.
+
+**AI tools we used:** Kodun bir hissəsini [Cursor / Claude] köməyi ilə yazdıq və hər hissəni oxuyub anladıq. [Özünüz yazdığınız hissələri burada qeyd edin.]
+
+**Challenges:** [Real bir problem yazın. Məsələn: AI bəzən səhv formatda cavab qaytarırdı, ona görə `clean()` yoxlama funksiyasını yazdıq.]
+
+**What we learned:** [Öz sözlərinizlə yazın.]
