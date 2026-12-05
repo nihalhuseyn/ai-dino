@@ -19,12 +19,38 @@
     .net { display: inline-block; font-size: 13px; padding: 2px 10px; border-radius: 20px; }
     .online { background: #e3f4e0; color: #27500A; }
     .offline { background: #fcebeb; color: #791F1F; }
+    canvas#game { touch-action: none; user-select: none; -webkit-user-select: none; }
+    .controls { display: flex; gap: 8px; }
+    .controls button { margin-top: 10px; margin-right: 0; }
+    h2 { font-size: 17px; margin: 22px 0 8px; }
+    #collection { display: flex; flex-wrap: wrap; gap: 10px; }
+    .card { position: relative; width: 110px; border: 1px solid #ddd; border-radius: 12px; padding: 8px; text-align: center; background: #fff; }
+    .card.selected { border: 2px solid #378ADD; padding: 7px; }
+    .card canvas { width: 64px; height: 64px; border: none; border-radius: 8px; background: #E6F1FB; margin: 0 auto; }
+    .card-name { font-size: 13px; margin-top: 6px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .card button { margin: 6px 0 0; padding: 4px 10px; font-size: 13px; }
+    .card .card-delete { position: absolute; top: 2px; right: 2px; margin: 0; padding: 0 6px; border: none; color: #999; background: transparent; }
+    @media (max-width: 600px) {
+      .controls button { flex: 1; padding: 14px 0; font-size: 17px; }
+    }
   </style>
 </head>
 <body>
   <h1>AI Dino</h1>
   <p class="sub">Create your character with AI. Keep playing even when the Wi-Fi is gone. <span id="net" class="net"></span></p>
 
+  <!-- OYUN -->
+  <canvas id="game" width="800" height="260"></canvas>
+  <div class="controls">
+    <button id="jumpBtn">Jump (Space)</button>
+    <button id="shootBtn">Attack (X)</button>
+  </div>
+
+  <!-- KOLLEKSİYA: yadda saxlanmış personajlar (oflayn da işləyir) -->
+  <h2>Your characters</h2>
+  <div id="collection"></div>
+
+  <h2>Create a new character</h2>
   <!-- PERSONAJ YARATMA: 3 mərhələ -->
   <div class="creator">
     <label for="lookText">1. Look — what does your character look like?</label>
@@ -44,10 +70,6 @@
     <div id="status"></div>
   </div>
 
-  <!-- OYUN -->
-  <canvas id="game" width="800" height="260"></canvas>
-  <button id="jumpBtn">Jump (Space)</button>
-  <button id="shootBtn">Attack (X)</button>
 
   <!-- Sıra vacibdir: əvvəl game.js (saveCharacter orada yazılıb), sonra creator.js -->
   <script src="game.js"></script>

@@ -102,6 +102,24 @@ Açarlar olmasa da oyun standart personajla işləyir. Sadəcə "AI ilə yarat" 
 
 ---
 
+## Oyun dizaynı (Best Game Design üçün)
+
+| Xüsusiyyət | Harada (game.js) |
+|---|---|
+| Başlanğıc ekranı, fasilə (P), "Game Over" paneli | `drawTitleScreen`, `drawOverlays`, `state` |
+| Rekord xal (localStorage `aiDinoBest`), "NEW RECORD!" + melodiya | `endGame` |
+| Hissəciklər, dəyəndə ağ parıltı, ekran titrəməsi, "+1", səviyyə parıltısı | `spawnParticles`, `updateEffects`, `drawEffects` |
+| Hərəkət edən dünya: buludlar, təpələr, yer; səviyyəyə görə gündüz → gün batımı → axşam → gecə + ulduzlar | `drawBackground`, `PALETTES` |
+| Personaj animasiyası: qaçış, ayaqlar, uzanma/əzilmə, vuruş pozası, göz qırpma, ölüm | `drawCharacter`, `drawPlayer` |
+| 4 düşmən növü: walker, runner, tank, flyer | `ENEMY_TYPES` |
+| Kombo (ardıcıl öldürmələr), M = səssiz rejim | `onEnemyKilled`, `toggleMute` |
+| Telefon: sol tərəfə toxun = tullan, sağ tərəf = vur | `touchstart` |
+| Personaj kolleksiyası (4-ə qədər, oflayn) | `addToCollection`, `renderCollection` |
+
+Balansı dəyişmək üçün `RULES` və `ENEMY_TYPES` rəqəmləri ilə oynayın.
+
+---
+
 ## DigitalOcean-a yerləşdirmək
 
 1. Kodu GitHub-a yüklə (`.gitignore` `.env`-i avtomatik gizlədir)
