@@ -49,7 +49,6 @@ On a phone: tap the left half to jump, the right half to attack, and the pause i
 ## Design details
 
 - **Two looks on purpose.** Level 1 is grey and plain (just `#535353` on almost white) so it feels like the game you already know. Then at 100 points it turns into a whole colorful world. The contrast is kind of the point of the game.
-- **My own dino.** The classic dino is drawn with simple shapes in code, with spikes on the back. I didnt want to copy the Chrome one, so it's a different little guy lol.
 - **The unlock.** Obstacles pop into dust, a 4 note jingle plays, colors fade in slowly from grey to sunset, and the letters of YOUR DINO drop in one by one. The font is a hand made 5x7 pixel font, and the horns on the D and the O are just extra pixels.
 - **The sky changes with the level.** Day, sunset, dusk, then night with twinkling stars from level 4.
 - **Parallax.** Clouds move at 10% of the game speed, hills at 35%, the ground at 100%. Thats what makes it feel deep even tho its all flat shapes.
