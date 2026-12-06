@@ -1,167 +1,192 @@
-# AI Dino — Wi-Fi gedəndə də işləyən öz personajın
+# Your Dino
 
-Google-un Wi-Fi gedəndə çıxan dino oyununu təsəvvür et, amma dinozavr əvəzinə **öz personajın** qaçır.
-Personajı 3 mərhələdə AI ilə yaradırsan: **görünüş** (Gemini), **vuruş tərzi** (Gemini), **səs**: personajın döyüş sözünü öz səsi ilə deyir (ElevenLabs, mətndən səsə).
-Personaj brauzerin yaddaşında saxlanır, ona görə oyun internetsiz də işləyir.
-Hər 10 mərhələdən bir vuruşun **zərbə gücü** və **məsafəsi** artır.
+When the Wi-Fi dies, everybody gets the same little dinosaur. I wanted that dino to be *yours*.
 
----
+Your Dino starts exactly like the offline game you already know: grey, simple, just jump. But once you hit 100 points the world turns colorful, the words **YOUR DINO** drop onto the screen, and you get to make the character your own. Describe it and Gemini designs it, or just pick a photo from your phone. Give it a voice with ElevenLabs, or use your own sound files. Then the real game starts: shooting, enemies, bosses, power-ups.
 
-## Yol xəritəsi (bazar 11:00-a qədər)
+The part I care about most: **it still works when the internet is gone.** Everything you create is saved on your device. The AI buttons turn off when you are offline (with a little message), but the "from device" options keep working, so you can still make a new character with no Wi-Fi at all.
 
-### Cümə gecəsi — qurulma
-- [ ] Node.js 20 və ya daha yeni versiyanı quraşdır → https://nodejs.org (`node -v` ilə yoxla)
-- [ ] Gemini API açarı al → https://aistudio.google.com → "Get API key"
-- [ ] ElevenLabs hesabı aç, API açarını götür. MLH səhifəsində "Log In To Claim Code" ilə kredit kodunu da al
-- [ ] DigitalOcean kreditləri üçün MLH Coach-a yaz
-- [ ] Layihəni işə sal (aşağıdakı "İşə salmaq" bölməsi) və standart personajla oyna
-- [ ] **Yat** (5–6 saat)
-
-### Şənbə səhər — AI-ı qoşmaq
-- [ ] `.env` faylına açarları yaz, personaj yaratmanı sına
-- [ ] Xəta çıxsa, terminaldakı mesajı oxu (adətən açar səhvdir və ya model adı dəyişib)
-- [ ] Müxtəlif təsvirlər sına: "buz əjdahası", "robot pinqvin"
-
-### Şənbə günorta — oyunu yaxşılaşdırmaq
-- [ ] `RULES` rəqəmləri ilə oyna (aşağıdakı "Tapşırıqlar" bölməsi)
-- [ ] Ən azı 1 yeni şey əlavə et: xal rekordu, yeni düşmən növü və ya fon
-
-### Şənbə axşam — oflayn rejim və internetə çıxmaq
-- [ ] Oflayn testi: personaj yarat → brauzerdə Wi-Fi-ı söndür (DevTools → Network → Offline) → səhifəni yenilə → oyna
-- [ ] GitHub-a yüklə (`.env` getməsin!)
-- [ ] DigitalOcean App Platform-a yerləşdir
-- [ ] GoDaddy Registry-dən domen al və DigitalOcean-a qoş
-
-### Bazar 8:00–10:30 — təqdimat
-- [ ] 1–2 dəqiqəlik video demo çək
-- [ ] Devpost təsvirini yaz (aşağıda şablon var)
-- [ ] Sponsor kateqoriyalarını seç: Gemini, ElevenLabs, DigitalOcean, GoDaddy
-- [ ] Münsif suallarına məşq et
-- [ ] **11:00-dan əvvəl təqdim et**
+Live: https://yourdino.us
+Code: [add GitHub link]
+Team: [names]
 
 ---
 
-## İşə salmaq
+## How to play
 
-```bash
+| Key | What it does |
+|---|---|
+| Space / Up arrow / click | jump |
+| X | attack (after level 1) |
+| P or Esc | pause menu (change character and sound here) |
+| M | mute |
+
+On a phone: tap the left half to jump, the right half to attack, and the pause icon in the top right corner for the menu.
+
+---
+
+## What happens in the game
+
+**Level 1 - classic mode.** Grey world, cacti, and birds after 40 points. Low birds you jump over, high birds you run under. No shooting yet.
+
+**100 points - the unlock.** Obstacles disappear, the colors fade in, the dino runs alone for a few seconds and the pixel logo YOUR DINO drops in (the D and the O have little horns). Then the customize menu opens.
+
+**Customize menu.**
+- Character: *Create with Gemini* (describe the look and the attack) or *Add from device* (any picture).
+- Sound: *Create with ElevenLabs* (a battle cry in a voice you pick) or *Choose from device* (your own attack effect, jump effect and battle cry).
+
+**Level 2 and up - full game.**
+- Every enemy you kill or pass is +1 stage. Every 10 stages is a new level.
+- The last stage of each level is a **boss**. It shoots at you: jump over the low shots, stay on the ground for the high ones. Kill it and the next level starts.
+- Each level: more damage, longer shooting range, faster enemies. The sky goes from day to sunset to dusk to night.
+- Enemies: walker, runner, tank, flyer. Obstacles you can only jump over: cactus and a broken Wi-Fi router.
+- Power-ups (sometimes dropped by enemies): shield, double shot, slow motion.
+- You start with one life. Every 100 stages a boss drops an extra life. Hearts only show up once you actually have more than one.
+- Stage 50: **hard mode**. Shielded enemies that you can only hit while jumping, and low flyers hiding behind obstacles.
+
+---
+
+## How it works
+
+```
+ +---------------------------------------------------------------+
+ |  Browser (the game itself)                                    |
+ |                                                               |
+ |   game.js      the game loop, drawing, menus, saving          |
+ |   creator.js   the "Create with Gemini / ElevenLabs" forms    |
+ |   sw.js        service worker, keeps the page working offline |
+ |                                                               |
+ |   localStorage   characters, voices, sounds, best score       |
+ +-------------------------------+-------------------------------+
+                                 |
+                  only when you press a "Create with ..." button
+                                 |
+ +-------------------------------+-------------------------------+
+ |  Our server (Node + Express, on DigitalOcean App Platform)    |
+ |                                                               |
+ |   holds the API keys (never sent to the browser)              |
+ |   puts the player's words into a fixed prompt                 |
+ +--------------+------------------+-----------------------------+
+                |                  |                  |
+        +-------+------+   +-------+------+   +-------+-------------+
+        |   Gemini     |   |  ElevenLabs  |   | DigitalOcean        |
+        | look + attack|   | battle cry   |   | Serverless Inference|
+        | as JSON      |   | as mp3       |   | (backup if Gemini   |
+        +--------------+   +--------------+   |  is busy, optional) |
+                                              +---------------------+
+```
+
+**Online, once:** you describe a character. The server asks Gemini for a small JSON object (colors, shape, size, attack style). The game checks every value (`clean()` in game.js), draws the character on the canvas, and saves it in localStorage. Same idea for the voice: ElevenLabs returns an mp3, it gets saved as text (base64).
+
+**Offline, forever after:** the service worker serves the page from the browser cache, and the game reads your characters and sounds from localStorage. No request leaves the device.
+
+**From device (no AI, no internet):** pictures are shrunk to 96 px and saved as PNG. Sound files are cut to 1.5 seconds and saved as a small WAV file. All in the browser.
+
+---
+
+## Tech
+
+- HTML Canvas + plain JavaScript (no game engine, no frameworks)
+- Node.js + Express (small server that hides the API keys)
+- Gemini API (Interactions API, JSON output) for character design
+- ElevenLabs Text to Speech for the battle cry
+- Web Audio API for beeps and for turning sound files into WAV
+- Service Worker + localStorage for offline play
+- DigitalOcean App Platform for hosting, Porkbun for the `.us` domain (GoDaddy Registry)
+
+---
+
+## Run it yourself
+
+You need Node.js 20 or newer.
+
+```
+git clone [repo link]
 cd ai-dino
-npm install                 # express-i yükləyir
-cp .env.example .env        # sonra .env-i aç və açarları yaz
-npm run dev                 # serveri işə salır
+npm install
+cp .env.example .env      (on Windows: copy .env.example .env)
 ```
 
-Brauzerdə aç: http://localhost:3000
-
-Açarlar olmasa da oyun standart personajla işləyir. Sadəcə "AI ilə yarat" düyməsi xəta verəcək.
-
----
-
-## Kod necə işləyir
+Put your keys in `.env`:
 
 ```
- [brauzer]                         [server.js]                 [AI]
- istifadəçi 3 xananı doldurur
-        │
- creator.js ── POST /api/character ► askGemini() ──────────►  Gemini (görünüş + vuruş, 1 sorğu)
-            ── POST /api/voice ──►  fetch text-to-speech ───►  ElevenLabs
-        │◄──────────── JSON / mp3 ──────┘
- saveCharacter() → localStorage (brauzerin yaddaşı)
-        │
- game.js personajı yaddaşdan oxuyur və çəkir  ← internet lazım deyil
- sw.js səhifənin özünü yaddaşa yazır          ← internetsiz açılır
+GEMINI_API_KEY=...
+GEMINI_MODEL=gemini-3.8-flash
+ELEVENLABS_API_KEY=...
+ELEVENLABS_MODEL=eleven_multilingual_v2
 ```
 
-| Fayl | Nə edir |
+Then:
+
+```
+npm run dev
+```
+
+and open http://localhost:3000. The game works without any keys too, you just cannot use the AI buttons.
+
+---
+
+## Files
+
+| File | What is inside |
 |---|---|
-| `server.js` | API açarlarını gizli saxlayır, Gemini və ElevenLabs-a sorğu göndərir |
-| `public/index.html` | Səhifə: 3 xana, düymələr, oyun sahəsi (canvas) |
-| `public/creator.js` | Xanaları oxuyur, serverə göndərir, nəticəni yadda saxlayır |
-| `public/game.js` | Oyunun özü: personaj, qaydalar, hərəkət, toqquşma, çəkmə, səs |
-| `public/sw.js` | Service worker: səhifəni internetsiz açmaq üçün |
+| `server.js` | the server: `/api/character` (Gemini), `/api/voice` and `/api/voices` (ElevenLabs), retry + backup logic |
+| `public/index.html` | the page and the menus |
+| `public/game.js` | everything in the game: rules, classic mode, the unlock, enemies, bosses, drawing, sounds |
+| `public/creator.js` | the AI forms, and turning them off when you are offline |
+| `public/sw.js` | the service worker for offline mode |
 
-### Vacib anlayışlar (münsiflər soruşa bilər)
-- **Niyə server?** API açarı brauzer kodunda olsa, hər kəs görə bilər. Server onu gizlədir.
-- **Niyə 1 sorğu?** Pulsuz Gemini-də gündə cəmi 20 sorğu var. Görünüş və vuruşu bir sorğuda istəyirik ki, limit iki dəfə çox çatsın.
-- **Gemini nə qaytarır?** Şəkil yox, **JSON**: rənglər, forma, ölçü, sürət. Oyun personajı bu rəqəmlərlə özü çəkir. Bu üsul sürətlidir, az yer tutur və həmişə işləyir.
-- **`clean()` funksiyası nə edir?** AI bəzən səhv dəyər qaytarır (məsələn, sürət üçün rəqəm əvəzinə `"fast"` yazır). `clean()` hər dəyəri yoxlayır və səhvini standart dəyərlə əvəz edir. Oyun heç vaxt sınmır.
-- **İnternetsiz necə işləyir?** Personaj `localStorage`-də saxlanır, səhifənin faylları isə `sw.js` ilə yaddaşa yazılır.
-- **Səviyyə necə artır?** `level() = 1 + floor(mərhələ / 10)`. Zərbə və məsafə səviyyədən hesablanır.
-- **Toqquşma necə yoxlanır?** Personaj və düşmən düzbucaqlıdır. X və Y oxlarında üst-üstə düşürlərsə, toqquşma var.
+All the game balance numbers are in the `RULES` object at the top of game.js.
 
 ---
 
-## Tapşırıqlar (kodu anlamaq üçün)
+## What I learned
 
-1. `game.js` → `RULES` → `levelEvery: 10`-u `3` et. Səviyyə daha tez artacaq.
-2. `jumpPower`-i `15` et. Nə dəyişdi?
-3. `drawEnemy()`-də `"#A32D2D"` rəngini dəyiş.
-4. **Özün yaz:** ən yüksək xal rekordu. İpucu: `localStorage.setItem("best", stage)` və oyun bitəndə müqayisə et.
-5. **Özün yaz:** səviyyə 3-dən sonra düşmənlər daha tez gəlsin. İpucu: `spawnTimer = 70 + ...` sətirinə bax.
+I am a beginner, and this weekend was a lot.
 
-4-cü və 5-ci tapşırıqları özün yazsan, münsiflərə "bu hissəni mən yazdım" deyə bilərsən.
+**Things I already knew going in:** how API keys work, keeping them in a `.env` file and out of GitHub, setting up a domain and pointing it somewhere.
 
----
+**Things I learned here:**
+- Why you need a server at all: if the key is in the browser code, anyone can open "View Source" and steal it.
+- Deploying with environment variables on DigitalOcean instead of a `.env` file.
+- DNS records: an ALIAS for the root domain and a CNAME for `www`.
+- Free tier limits are real. Gemini gave me 20 requests per day, so I merged two requests into one.
+- How a game loop works: update, draw, 60 times a second.
+- Reading errors in the terminal instead of guessing (401 = wrong key or missing permission, 503 = the model is busy).
 
-## Oyun dizaynı (Best Game Design üçün)
+**Parts I got a lot of help with and want to understand better** (these are the tricky ones, ask me about them):
 
-**Oyunun axını:** Tam ekran. 1-ci səviyyə klassik dino oyunudur (boz-ağ, yalnız tullanmaq, kaktus və quşlar).
-100 xalda maneələr yox olur, dünya rənglənir, piksel şriftlə **YOUR DINO** loqosu çıxır (D və O-da buynuzlar),
-sonra menyu açılır: **Character** (Create with Gemini / Add from device) və **Sound** (Create with ElevenLabs /
-Choose from device: attack effect, jump effect, battle cry). **Continue** → 2-ci səviyyədən tam oyun.
-Fasilə (P / Esc / sağ yuxarı küncə toxunmaq) eyni menyunu açır, klavişlər də orada yazılır.
-
-| Klassik rejim, keçid, loqo | `updateClassic`, `startTransition`, `drawYourDinoLogo`, `PIXEL_FONT` |
-|---|---|
-| Menyu | `openMenu`, `closeMenu`, `showPanel`, `showTab` (game.js), formalar: creator.js |
-| Tam ekran | `resize` |
-
-| Xüsusiyyət | Harada (game.js) |
-|---|---|
-| Başlanğıc ekranı, fasilə (P), "Game Over" paneli | `drawTitleScreen`, `drawOverlays`, `state` |
-| Rekord xal (localStorage `aiDinoBest`), "NEW RECORD!" + melodiya | `endGame` |
-| Hissəciklər, dəyəndə ağ parıltı, ekran titrəməsi, "+1", səviyyə parıltısı | `spawnParticles`, `updateEffects`, `drawEffects` |
-| Hərəkət edən dünya: buludlar, təpələr, yer; səviyyəyə görə gündüz → gün batımı → axşam → gecə + ulduzlar | `drawBackground`, `PALETTES` |
-| Personaj animasiyası: qaçış, ayaqlar, uzanma/əzilmə, vuruş pozası, göz qırpma, ölüm | `drawCharacter`, `drawPlayer` |
-| 4 düşmən növü: walker, runner, tank, flyer | `ENEMY_TYPES` |
-| Kombo (ardıcıl öldürmələr), M = səssiz rejim | `onEnemyKilled`, `toggleMute` |
-| Telefon: sol tərəfə toxun = tullan, sağ tərəf = vur | `touchstart` |
-| Personaj kolleksiyası (4-ə qədər, oflayn) + "+" ilə öz şəklindən personaj | `addToCollection`, `renderCollection`, `prepareImage` |
-| BOSS hər 10 mərhələdə: mərmi atır (alçaq = tullan, yüksək = yerdə qal), öləndə səviyyə artır | `spawnBoss`, `updateBoss`, `defeatBoss` |
-| Maneələr (kaktus, sınıq Wi-Fi router): vurmaq olmur, yalnız tullanmaq | `OBSTACLE_TYPES`, `updateObstacles` |
-| Bonuslar: qalxan, ikiqat atəş, yavaş hərəkət | `POWERUPS`, `collectPowerup` |
-| Can: 1 canla başlayırsan; hər 100 mərhələdə boss əlavə can buraxır (ürəklər yalnız onda görünür) | `RULES.lifeEvery`, `hurtPlayer` |
-| 50-ci mərhələdən sonra: qalxanlı düşmənlər (yalnız havadan vurulur) + maneə arxasında alçaq uçanlar | `RULES.hardStage`, `guard`, `spawnObstacle` |
-| Məsafə: güllə məsafənin sonunda solur və "puf" edib yox olur | `drawShot`, `updateShots` |
-| Öz səs faylların (vuruş, tullanma), internetsiz | `prepareSound`, `encodeWav`, `setupSounds` |
-
-Balansı dəyişmək üçün `RULES` və `ENEMY_TYPES` rəqəmləri ilə oynayın.
+| Topic | Where | What I want to understand deeper |
+|---|---|---|
+| Getting JSON from an AI | `server.js` `askGemini` | how `response_format` forces JSON, and how to read the answer out of `steps` |
+| Not trusting the AI output | `game.js` `clean()` | why every value is checked (a color like "red" instead of "#FF0000" would break the drawing) |
+| Retry and backup | `server.js` `askAI` | retrying only on 503, never on 429, and when to fall back to another provider |
+| Offline mode | `sw.js` | "network first, cache if offline", and why it only works on https or localhost |
+| Saving files as text | `game.js` `prepareImage`, `encodeWav` | data URLs and base64, and the localStorage size limit (about 5 MB) |
+| Making a WAV file by hand | `game.js` `encodeWav` | the 44 byte WAV header and converting audio samples to 16 bit numbers |
+| Sharp graphics on every screen | `game.js` `resize` | game pixels vs. real pixels and `devicePixelRatio` |
+| Collisions | `game.js` `touchesPlayer` | checking if two rectangles overlap (with a little forgiveness) |
+| Several requests at once | `creator.js`, `server.js` | `Promise.all` vs `Promise.allSettled` |
+| Detecting no internet | `creator.js` | `navigator.onLine` and the `online` / `offline` events, and why Wi-Fi without internet still looks "online" |
 
 ---
 
-## DigitalOcean-a yerləşdirmək
+## AI tools I used
 
-1. Kodu GitHub-a yüklə (`.gitignore` `.env`-i avtomatik gizlədir)
-2. DigitalOcean → **App Platform** → Create App → GitHub repo-nu seç
-3. Run command: `npm start`
-4. **Environment Variables** bölməsinə `GEMINI_API_KEY`, `GEMINI_MODEL`, `ELEVENLABS_API_KEY`, `ELEVENLABS_MODEL` əlavə et (Encrypt işarələ)
-5. Deploy → bir neçə dəqiqəyə `https://...ondigitalocean.app` linki hazır olur
-
-**Domen (GoDaddy Registry):** domeni al → DigitalOcean App → Settings → Domains → Add Domain → göstərdiyi DNS qeydini domen panelinə əlavə et.
-
-> Service worker yalnız `https` və ya `localhost` üzərində işləyir. DigitalOcean https verir, ona görə problem olmayacaq.
+To be honest about it: I built this with a lot of help from Claude (an AI assistant). It wrote most of the code with me, explained it step by step, and helped me debug. I made the decisions about the game (the idea, the unlock at 100 points, the menu, the offline messages, the difficulty), tested everything, and set up the keys, the server and the domain myself. [edit this part in your own words]
 
 ---
 
-## Devpost təsviri üçün şablon
+## What is next
 
-**Inspiration:** Wi-Fi gedəndə hamı Chrome-un dino oyununu oynayır. Bəs dinozavr əvəzinə sənin öz yaratdığın personaj qaçsaydı?
+- [ideas: more enemy types, leaderboard, play with friends on the same Wi-Fi...]
 
-**What it does:** İstifadəçi personajı 3 mərhələdə sözlə təsvir edir: görünüş, vuruş tərzi və döyüş sözü. Gemini görünüşü və vuruş effektini yaradır, ElevenLabs isə döyüş sözünü seçilmiş səslə oxuyur. Personaj yadda saxlanır və oyun internetsiz də işləyir. Hər 10 mərhələdə vuruş güclənir.
+---
 
-**How we built it:** HTML Canvas və JavaScript (oyun), Node.js və Express (API açarlarını qoruyan server), Gemini API (JSON çıxışı), ElevenLabs Text-to-Speech API, Service Worker və localStorage (oflayn rejim), DigitalOcean App Platform (hostinq), GoDaddy Registry domeni.
+## Sponsor tracks
 
-**AI tools we used:** Kodun bir hissəsini [Cursor / Claude] köməyi ilə yazdıq və hər hissəni oxuyub anladıq. [Özünüz yazdığınız hissələri burada qeyd edin.]
-
-**Challenges:** [Real bir problem yazın. Məsələn: AI bəzən səhv formatda cavab qaytarırdı, ona görə `clean()` yoxlama funksiyasını yazdıq.]
-
-**What we learned:** [Öz sözlərinizlə yazın.]
+- Best Game Design
+- Best Use of Gemini API
+- Best Use of ElevenLabs
+- Best Use of DigitalOcean
+- Best Domain Name from GoDaddy Registry (yourdino.us)
