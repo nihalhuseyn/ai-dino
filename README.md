@@ -46,6 +46,76 @@ On a phone: tap the left half to jump, the right half to attack, and the pause i
 
 ---
 
+## Design details
+
+- **Two looks on purpose.** Level 1 is grey and plain (just `#535353` on almost white) so it feels like the game you already know. Then at 100 points it turns into a whole colorful world. The contrast is kind of the point of the game.
+- **My own dino.** The classic dino is drawn with simple shapes in code, with spikes on the back. I didnt want to copy the Chrome one, so it's a different little guy lol.
+- **The unlock.** Obstacles pop into dust, a 4 note jingle plays, colors fade in slowly from grey to sunset, and the letters of YOUR DINO drop in one by one. The font is a hand made 5x7 pixel font, and the horns on the D and the O are just extra pixels.
+- **The sky changes with the level.** Day, sunset, dusk, then night with twinkling stars from level 4.
+- **Parallax.** Clouds move at 10% of the game speed, hills at 35%, the ground at 100%. Thats what makes it feel deep even tho its all flat shapes.
+- **Game feel stuff.** Particles when enemies die, a little screen shake, enemies flash white when hit, "+1" floats up, a white flash plus big text on level up, combo counter above your head.
+- **The character is alive.** Legs run, the body bobs, it stretches when going up and squashes when landing, leans forward when shooting, blinks every few seconds, and tips over with x eyes when you die.
+- **Range you can see.** No lines on the screen. The shot just fades and shrinks in the last 30% of its range and then puffs. When your range grows you can actually see it fly further.
+- **Retro menus.** Dark panel, gold color taken from the logo, square pixel borders, buttons that "press in", keys drawn as little keycaps and soft scanlines in the background.
+- **Full screen everywhere.** The game is always 340 "game pixels" tall and the width follows the screen shape, so it fits a laptop or a phone. It also draws in real screen pixels so it stays sharp.
+
+## Game physics (the numbers)
+
+Everything runs per frame, around 60 frames per second.
+
+**Jumping**
+- Jump speed: 11 px per frame up. Gravity: 0.55 px per frame, every frame.
+- So the highest jump is 11 x 11 / (2 x 0.55) = **110 px**, and one jump takes about **40 frames (0.67 s)** in the air.
+- You can only jump when you're on the ground. No double jump, sorry lol.
+
+**Sizes**
+- Classic dino hitbox: 30 x 40 px. It always stands at x = 90.
+- AI characters: width 20 to 40 px, height 28 to 48 px (Gemini picks, the game clamps it). The default Ninja Cat is 28 x 34.
+- Picture characters: always 44 px tall, width follows the photo (20 to 40 px).
+- Hitboxes are 4 px forgiving on each side so it feels fair.
+
+**Level 1 (classic) and the score**
+- Speed starts at 6 px per frame and goes up 0.002 every frame, max 9.
+- Score = speed x 0.025 every frame. At the start thats about 9 points per second, so 100 points takes around 10 seconds.
+- Gap between obstacles: 260 to 580 px plus a bit more when you're faster.
+- Cacti come in groups of 1 to 3 (small 12 x 28, big 18 x 40). After 40 points, 1 in 4 obstacles is a bird: low birds are 6 px off the ground (jump), high birds are 54 px up (dont jump).
+- The unlock takes 240 frames, about 4 seconds.
+
+**Stages and levels (full game)**
+- The full game starts at **stage 10 = level 2** (level 1 was the classic part).
+- +1 stage for every enemy you kill or that passes you.
+- Level = 1 + stage / 10 (rounded down). Stages 19, 29, 39... are boss stages, and the level only goes up after you beat the boss.
+- Every level: damage +1, range +70 px (starts at 150 px), enemy speed +0.5 px per frame (starts at 4).
+- New enemy every 95 frames at the start, 12 frames faster each level, never faster than 45 frames, plus a random 0 to 50. Two enemies are never closer than 220 px.
+- You can shoot every 18 frames (0.3 s). Shot speed is 6 to 14 px per frame, depends on the character.
+- Shots fired in the air dive down a little. Thats the only way to get past the shields after stage 50.
+
+**Enemies**
+
+| Enemy | Size | Speed | HP | Shows up |
+|---|---|---|---|---|
+| walker | 24 x 28 | normal | 1 + stage / 8 | always |
+| runner | 18 x 20 | 1.6x | 1 | level 2 |
+| tank | 34 x 40 | 0.7x | 3 + level | level 2 |
+| flyer | 24 x 18, flies 60 px up | normal | 1 | stage 5 |
+| guard (shield) | 26 x 44 | 0.8x | grows with level | stage 50 |
+
+**Boss**
+- Needs 6 + 2 x level hits. It stands right at the edge of your range so you can always reach it.
+- Shoots every 100 - 7 x level frames (never under 42). Shot speed 3.6 + 0.5 x level.
+- Low shots (12 px up) you jump over. From level 3 it also shoots high (70 px up), you stay down for those. From level 5 it sometimes shoots twice.
+
+**Power-ups and lives**
+- 10% chance an enemy drops one: shield (blocks 1 hit), double shot (5 s), slow motion (3 s, everything at half speed).
+- You start with 1 life. Every 100 stages the boss drops a heart. After losing a life you blink and cant be hit for 1.5 s.
+- Combo: kills less than 1.5 s apart.
+
+**Pause and settings**
+- P or Esc pauses and opens the menu. On a phone its the pause icon top right. The game also pauses itself when you switch tabs, so you dont die while checking something lol.
+- M mutes everything, also the voices.
+- Everything is saved in the browser (localStorage): the last 4 characters, the selected one, your sounds, the best stage and the classic high score. Close the tab, come back offline, its all still there.
+- All these numbers live in the `RULES` object at the top of `game.js`, so the whole balance is easy to change.
+
 ## How it works
 
 ```
