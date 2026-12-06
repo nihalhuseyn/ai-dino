@@ -7,8 +7,8 @@ Your Dino starts exactly like the offline game you already know: grey, simple, j
 The part I care about most: **it still works when the internet is gone.** Everything you create is saved on your device. The AI buttons turn off when you are offline (with a little message), but the "from device" options keep working, so you can still make a new character with no Wi-Fi at all.
 
 Live: https://yourdino.us
-Code: [add GitHub link]
-Team: [names]
+Code: https://github.com/nihalhuseyn/ai-dino.git
+Team: me and myself lol
 
 ---
 
@@ -159,40 +159,10 @@ Everything runs per frame, around 60 frames per second.
 - HTML Canvas + plain JavaScript (no game engine, no frameworks)
 - Node.js + Express (small server that hides the API keys)
 - Gemini API (Interactions API, JSON output) for character design
-- ElevenLabs Text to Speech for the battle cry
-- Web Audio API for beeps and for turning sound files into WAV
+- ElevenLabs Text to Speech for any kind of sound creation (except inserting from the device)
+- Web Audio API for beeps and for turning sound files into WAV (basically sound effects)
 - Service Worker + localStorage for offline play
 - DigitalOcean App Platform for hosting, Porkbun for the `.us` domain (GoDaddy Registry)
-
----
-
-## Run it yourself
-
-You need Node.js 20 or newer.
-
-```
-git clone [repo link]
-cd ai-dino
-npm install
-cp .env.example .env      (on Windows: copy .env.example .env)
-```
-
-Put your keys in `.env`:
-
-```
-GEMINI_API_KEY=...
-GEMINI_MODEL=gemini-3.8-flash
-ELEVENLABS_API_KEY=...
-ELEVENLABS_MODEL=eleven_multilingual_v2
-```
-
-Then:
-
-```
-npm run dev
-```
-
-and open http://localhost:3000. The game works without any keys too, you just cannot use the AI buttons.
 
 ---
 
@@ -243,20 +213,24 @@ I am a beginner, and this weekend was a lot.
 
 ## AI tools I used
 
-To be honest about it: I built this with a lot of help from Claude (an AI assistant). It wrote most of the code with me, explained it step by step, and helped me debug. I made the decisions about the game (the idea, the unlock at 100 points, the menu, the offline messages, the difficulty), tested everything, and set up the keys, the server and the domain myself. [edit this part in your own words]
+To be honest about it: I built this with a lot of help from Claude (an AI assistant). It wrote most of the code with me, explained it step by step, and helped me debug. I made the decisions about the game (the idea, the unlock at 100 points, the menu, the offline messages, the difficulty), tested everything, and set up the keys, the server and the domain myself. However, on the setup part I have had a big issue with digitalocean because I mostly used supabase. Working with digitalocean was quite fun and simple as I was guided by their github libraries, in-website insturctions about their tools (I used app programming instead of multi-model request) and Claude. 
 
 ---
 
 ## What is next
 
-- [ideas: more enemy types, leaderboard, play with friends on the same Wi-Fi...]
+- Close future: working on code calculations way better and getting better AI keys (since these ones are pretty basic and low-quality)
+
+
+
+- Far future: This is demo for a reason. I would suggest this to Google. Because going forward, I think this project might be pretty big. The reason is I am saying  is because, no API can work offline. But since Gemini is being merged with other Google tools every day little more, working on offline live AI integration would be first in the generation. I know this may sound insane but imagine the comfort and interest people would show in this when they can't have access to our every-day life internet.  
+
+
 
 ---
 
-## Sponsor tracks
-
-- Best Game Design
-- Best Use of Gemini API
-- Best Use of ElevenLabs
-- Best Use of DigitalOcean
-- Best Domain Name from GoDaddy Registry (yourdino.us)
+## I used:
+- Gemini (API)
+- ElevenLabs (API)
+- DigitalOcean
+- GoDaddy (domain)
